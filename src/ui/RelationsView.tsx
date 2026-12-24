@@ -6,7 +6,7 @@ import type { ClassId } from '../data/taxonomy'
 import { classOf, isNote, isParticular, mainName, typeOf, type Entry, type Relation, type World } from '../data/types'
 import { useCanon, useImageUrl, usePreference } from './context'
 import { MapMenu, RelationPicker, type MenuItem } from './MapEditing'
-import { boundsBetween, boxSelect, insideOf, layOut, RADIUS, regionPath, type MapNode, type Membership, type Point } from './mapLayout'
+import { boundsBetween, boxPath, boxSelect, insideOf, layOut, RADIUS, regionPath, type MapNode, type Membership, type Point } from './mapLayout'
 import { Peek } from './Peek'
 import { RelationTypes } from './RelationTypes'
 import { TypeFilter, useHiddenTypes } from './TypeFilter'
@@ -63,6 +63,7 @@ export function RelationsView() {
   const { store, world, place, go, asOf, setAsOf } = useCanon()
   const [hidden, setHidden] = useHiddenTypes('relations')
   const [secrets, setSecrets] = usePreference('show-secrets', true)
+  const [region, setRegion] = usePreference<RegionStyle>('region-style', { shape: 'fluid', fluid: 0.6, box: 0.5 })
   const [managing, setManaging] = useState(false)
   const [hovered, setHovered] = useState<string | null>(null)
   const [unlinked, setUnlinked] = usePreference('show-unlinked', false)
@@ -122,7 +123,7 @@ export function RelationsView() {
         return { at: at(m.member), hub: at(m.group), half: node.shape === 'region' ? node.half : 0 }
       })
       const outsiders = [...here].filter((id) => id !== n.id && !inside.has(id) && byId.get(id)!.shape !== 'region').map(at)
-      return { ...n, depth, size: inside.size, path: regionPath(at(n.id), n.half, members, outsiders, depth) }
+      return { ...n, depth, size: inside.size, path: (region.shape === 'box' ? boxPath : regionPath)(at(n.id), n.half, members, outsiders, depth, region[region.shape]) }
     })
     // The widest go to the back, so that a nested group stays on top of its parent.
     .sort((a, b) => b.depth - a.depth || b.size - a.size)
@@ -419,6 +420,7 @@ export function RelationsView() {
             <button className="text" onClick={() => select([])}>Clear</button>
           </p>
         )}
+        {regions.length > 0 && <RegionBar value={region} onChange={setRegion} />}
         {menu && <MapMenu key={`${menu.at.x} ${menu.at.y}`} {...menu} onClose={() => setMenu(null)} />}
         {draft && (
           <RelationPicker
@@ -536,6 +538,30 @@ function NodeMark({ entry, shape, at, selected, dim, onHover, onOpen }: { entry:
         </>
       )}
     </g>
+  )
+}
+
+interface RegionStyle {
+  shape: 'fluid' | 'box'
+  /** How blobby a fluid region is, and how round the corners of a box are. Both from 0 to 1. */
+  fluid: number
+  box: number
+}
+
+/** How groups are drawn, changed right on the map. */
+function RegionBar({ value, onChange }: { value: RegionStyle; onChange(next: RegionStyle): void }) {
+  const fluid = value.shape === 'fluid'
+  return (
+    <div className="region-bar" role="group" aria-label="Group shape">
+      <div className="switch">
+        <button aria-pressed={fluid} onClick={() => onChange({ ...value, shape: 'fluid' })}>Fluid</button>
+        <button aria-pressed={!fluid} onClick={() => onChange({ ...value, shape: 'box' })}>Box</button>
+      </div>
+      <label>
+        {fluid ? 'Blobbiness' : 'Corners'}
+        <input type="range" min={0} max={1} step={0.05} value={value[value.shape]} onChange={(e) => onChange({ ...value, [value.shape]: e.target.valueAsNumber })} />
+      </label>
+    </div>
   )
 }
 

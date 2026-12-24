@@ -6,7 +6,7 @@ import { sampleWorld } from '../src/data/sample'
 import type { Repository } from '../src/data/repository'
 import { CodexStore } from '../src/data/store'
 import { classOf, isNote } from '../src/data/types'
-import { insideOf, layOut, RADIUS, regionPath, type MapNode, type Point } from '../src/ui/mapLayout'
+import { insideOf, layOut, RADIUS, boxPath, regionPath, type MapNode, type Point } from '../src/ui/mapLayout'
 
 const world = sampleWorld()
 const cals = world.calendars
@@ -252,23 +252,31 @@ describe('the relations map', () => {
     expect([...insideOf('big', inner)].sort()).toEqual(['a', 'b', 'c', 'g'])
     expect([...insideOf('g', [...inner, member('big', 'g')])].sort()).toEqual(['a', 'b', 'big', 'c'])
   })
-  it('draws a region around its members and nobody else', () => {
+  const styles = [regionPath, boxPath].flatMap((draw) => [0, 0.5, 1].map((amount) => ({ name: `${draw.name} at ${amount}`, draw, amount })))
+  it.each(styles)('draws a region around its members and nobody else: $name', ({ draw, amount }) => {
     const at = layOut(nodes, [{ from: 'x', to: 'a' }, { from: 'y', to: 'b' }, { from: 'z', to: 'c' }], inner, {})
     const outside = ['c', 'x', 'y', 'z'].map((id) => at.get(id)!)
-    const path = regionPath(at.get('g')!, 60, ['a', 'b'].map((id) => ({ at: at.get(id)!, hub: at.get('g')!, half: 0 })), outside, 0)
+    const path = draw(at.get('g')!, 60, ['a', 'b'].map((id) => ({ at: at.get(id)!, hub: at.get('g')!, half: 0 })), outside, 0, amount)
     for (const id of ['a', 'b', 'g']) expect(contains(path, at.get(id)!)).toBe(true)
     for (const p of outside) expect(contains(path, p)).toBe(false)
   })
-  it('bends away from an outsider that was dragged between members', () => {
+  it.each(styles)('leaves out an outsider that was dragged between members: $name', ({ draw, amount }) => {
     const [a, b, hub, out] = [{ x: -90, y: 0 }, { x: 90, y: 0 }, { x: 0, y: 80 }, { x: 0, y: 0 }]
-    expect(contains(regionPath(hub, 40, [{ at: a, hub, half: 0 }, { at: b, hub, half: 0 }], [out], 0), out)).toBe(false)
+    const path = draw(hub, 40, [{ at: a, hub, half: 0 }, { at: b, hub, half: 0 }], [out], 0, amount)
+    expect([a, b, hub, out].map((p) => contains(path, p))).toEqual([true, true, true, false])
+  })
+  it('cuts a hole in a box for an outsider with members on every side', () => {
+    const around = [{ x: 0, y: -150 }, { x: 0, y: 150 }, { x: -150, y: 0 }, { x: 150, y: 0 }]
+    const path = boxPath({ x: 0, y: 230 }, 40, around.map((at) => ({ at, hub: at, half: 0 })), [{ x: 0, y: 0 }], 0)
+    expect(path.match(/M/g)).toHaveLength(2)
+    expect(contains(path, { x: 0, y: 0 })).toBe(false)
   })
 })
 
-/** Whether a point is inside a path made of straight lines, counting crossings. */
+/** Whether a point is inside a path, counting crossings. Rounded corners count as cut off. */
 function contains(path: string, p: Point): boolean {
   let inside = false
-  for (const ring of path.split('Z').filter(Boolean)) {
+  for (const ring of path.replace(/A\S+ \S+ 0 0 [01] /g, 'L').split('Z').filter(Boolean)) {
     const points = ring.slice(1).split('L').map((s) => s.split(' ').map(Number))
     points.forEach(([x1, y1], i) => {
       const [x2, y2] = points[(i + 1) % points.length]

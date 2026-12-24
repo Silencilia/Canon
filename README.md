@@ -40,6 +40,7 @@ Events stand apart. They have a time and join the entries that take part. Relati
 - Drag any selected entry to move them all. A group moves by its name and takes its members along.
 - Double-click an entry, or right-click it, to draw a relation to another one. Click an empty spot to find or create the other entry.
 - Click a line to change its class, type or direction, or to remove it.
+- The bar in the corner draws groups as fluid shapes or as boxes, and sets how blobby or round they are.
 - Pan with the middle button, or hold Space and drag. Zoom with the wheel.
 
 ## Where worlds are kept

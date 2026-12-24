@@ -411,6 +411,10 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .selection-box.crossing { stroke-dasharray: 5 4; }
 .map-area { flex: 1; min-height: 0; position: relative; display: flex; }
 .map-hint { position: absolute; top: 12px; left: 50%; translate: -50%; display: flex; gap: 14px; width: max-content; max-width: 92%; padding: 6px 14px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); font-size: 12.5px; }
+.region-bar { position: absolute; left: 14px; bottom: 10px; display: flex; align-items: center; gap: 14px; padding: 5px 12px 5px 5px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; }
+.region-bar button { padding: 1px 10px; border-color: var(--line); }
+.region-bar label { display: flex; align-items: center; gap: 9px; color: var(--quiet); }
+.region-bar input { width: 96px; padding: 0; }
 .map-tips { padding: 0 20px 8px; font-size: 12px; color: var(--quiet); }
 .map-menu, .map-form {
   position: absolute; z-index: 10; outline: none;

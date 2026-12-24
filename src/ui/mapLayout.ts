@@ -110,14 +110,27 @@ function toSegment(px: number, py: number, a: Point, b: Point): number {
   return Math.hypot(px - a.x - t * dx, py - a.y - t * dy)
 }
 
+export interface RegionMember {
+  at: Point
+  /** The group it belongs to directly, whose name it is joined to. */
+  hub: Point
+  /** Half the width of its name, when it is a group itself. */
+  half: number
+}
+
 /**
  * The outline of a group: a soft shape that flows around its name and members and
  * bends away from anything that is not a member, so being inside always means
  * belonging. `depth` is how many groups are nested in it, which widens the edge.
+ * `flow`, from 0 to 1, goes from a band that follows each member to one
+ * drop that they have all melted into.
  */
-export function regionPath(label: Point, half: number, members: { at: Point; hub: Point; half: number }[], outsiders: Point[], depth: number): string {
+export function regionPath(label: Point, half: number, members: RegionMember[], outsiders: Point[], depth: number, flow = 0.6): string {
   const grow = 13 * depth
-  const pad = 70 + grow
+  const melt = 7 + 27 * flow
+  const neck = 34 - 17 * flow
+  const drop = 42 + 9 * flow
+  const pad = 74 + grow + melt * 2
   const xs = [label.x - half, label.x + half, ...members.flatMap((m) => [m.at.x - m.half, m.at.x + m.half])]
   const ys = [label.y, ...members.map((m) => m.at.y)]
   const left = Math.min(...xs) - pad
@@ -131,14 +144,24 @@ export function regionPath(label: Point, half: number, members: { at: Point; hub
       const x = left + (col + 0.5) * CELL
       const y = top + (row + 0.5) * CELL
       // Adding up exponentials gives the smallest distance, but with rounded joins.
-      let sum = Math.exp(-(toSegment(x, y, ends[0], ends[1]) - 27 - grow) / 10)
+      // The larger `melt` is, the further apart two shapes begin to flow together.
+      let sum = Math.exp(-(toSegment(x, y, ends[0], ends[1]) - 27 - grow) / melt)
+      let necks = 0
       for (const { at, hub, half: wide } of members) {
         // Names sit under their node, so there is a little more room below.
-        const node = Math.hypot(Math.max(0, Math.abs(x - at.x) - wide), (y - at.y - 7) * 0.92) - 44 - grow
-        sum += Math.exp(-node / 10) + Math.exp(-(toSegment(x, y, at, hub) - 32 - grow) / 10)
+        const node = Math.hypot(Math.max(0, Math.abs(x - at.x) - wide), (y - at.y - 7) * 0.92) - drop - grow
+        sum += Math.exp(-node / melt)
+        necks += Math.exp(-(toSegment(x, y, at, hub) - neck - grow) / 10)
       }
-      let value = Math.max(OUT, 10 * Math.log(sum || 1e-40))
-      for (const o of outsiders) value = Math.min(value, Math.hypot(x - o.x, y - o.y - 5) - 34)
+      // All necks meet at the name, so they are joined first to keep it from swelling.
+      sum += necks ** (10 / melt)
+      let value = Math.max(OUT, melt * Math.log(sum || 1e-40))
+      for (const o of outsiders) {
+        const away = Math.hypot(x - o.x, y - o.y - 5) - 34
+        // Gives way in a curve instead of a sharp bite.
+        const soft = 3 + 9 * flow
+        value = Math.min(value, away) - soft * Math.log1p(Math.exp(-Math.abs(value - away) / soft))
+      }
       values[row * width + col] = value
     }
   }
@@ -147,6 +170,88 @@ export function regionPath(label: Point, half: number, members: { at: Point; hub
     .flat()
     .map((ring) => `M${ring.map(([x, y]) => `${(left + x * CELL).toFixed(1)} ${(top + y * CELL).toFixed(1)}`).join('L')}Z`)
     .join('')
+}
+
+const overlap = (a: Bounds, b: Bounds) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+/**
+ * The outline of a group as a box with rounded corners. Anything inside the box
+ * that is not a member is cut out from the nearest side, so that being inside
+ * still means belonging.
+ */
+export function boxPath(label: Point, half: number, members: RegionMember[], outsiders: Point[], depth: number, rounding = 0.6): string {
+  const grow = 13 * depth
+  const around = (p: Point, w: number, up: number, down: number): Bounds => ({ left: p.x - w, right: p.x + w, top: p.y - up, bottom: p.y + down })
+  const keep = [around(label, half + 14, 20, 20), ...members.map((m) => around(m.at, Math.max(m.half + 14, 38), 30, 44))]
+  const base: Bounds = {
+    left: Math.min(...keep.map((k) => k.left)) - 10 - grow,
+    right: Math.max(...keep.map((k) => k.right)) + 10 + grow,
+    top: Math.min(...keep.map((k) => k.top)) - 10 - grow,
+    bottom: Math.max(...keep.map((k) => k.bottom)) + 10 + grow,
+  }
+  const cuts = outsiders.map((o) => around(o, 36, 30, 44)).filter((o) => overlap(o, base)).map((o) => {
+    const ways = [
+      { far: o.right - base.left, cut: { ...o, left: base.left } },
+      { far: base.right - o.left, cut: { ...o, right: base.right } },
+      { far: o.bottom - base.top, cut: { ...o, top: base.top } },
+      { far: base.bottom - o.top, cut: { ...o, bottom: base.bottom } },
+    ]
+    // Surrounded by members on every side, it becomes a hole.
+    return ways.sort((a, b) => a.far - b.far).find(({ cut }) => !keep.some((k) => overlap(k, cut)))?.cut ?? o
+  })
+
+  // Every edge is on one of these lines, so the shape is a few cells of a small uneven grid.
+  const lines = (from: number, to: number, all: number[]) => [...new Set([from, to, ...all.filter((n) => n > from && n < to)])].sort((a, b) => a - b)
+  const xs = lines(base.left, base.right, [...cuts, ...keep].flatMap((c) => [c.left, c.right]))
+  const ys = lines(base.top, base.bottom, [...cuts, ...keep].flatMap((c) => [c.top, c.bottom]))
+  const filled = (col: number, row: number) => {
+    if (col < 0 || row < 0 || col >= xs.length - 1 || row >= ys.length - 1) return false
+    const cell = { left: xs[col], right: xs[col + 1], top: ys[row], bottom: ys[row + 1] }
+    return keep.some((k) => overlap(k, cell)) || !cuts.some((c) => overlap(c, cell))
+  }
+
+  // Walk around the filled cells with the inside always on the right.
+  const next = new Map<string, [number, number][]>()
+  const edge = (a: [number, number], b: [number, number]) => next.set(a.join(), [...(next.get(a.join()) ?? []), b])
+  for (let row = 0; row < ys.length - 1; row++) {
+    for (let col = 0; col < xs.length - 1; col++) {
+      if (!filled(col, row)) continue
+      if (!filled(col, row - 1)) edge([col, row], [col + 1, row])
+      if (!filled(col + 1, row)) edge([col + 1, row], [col + 1, row + 1])
+      if (!filled(col, row + 1)) edge([col + 1, row + 1], [col, row + 1])
+      if (!filled(col - 1, row)) edge([col, row + 1], [col, row])
+    }
+  }
+  const rings: Point[][] = []
+  for (const start of [...next.keys()]) {
+    const ring: Point[] = []
+    for (let at = start; next.get(at)?.length; ) {
+      const [col, row] = at.split(',').map(Number)
+      ring.push({ x: xs[col], y: ys[row] })
+      at = next.get(at)!.pop()!.join()
+    }
+    if (ring.length) rings.push(ring)
+  }
+  return rings.map((ring) => fillet(ring, 3 + 45 * rounding)).join('')
+}
+
+/** A closed shape with every corner rounded as far as its sides have room for. */
+function fillet(ring: Point[], radius: number): string {
+  const corners = ring.filter((p, i) => {
+    const [a, b] = [ring.at(i - 1)!, ring[(i + 1) % ring.length]]
+    return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y))
+  })
+  const towards = (p: Point, q: Point, by: number) => {
+    const d = Math.hypot(q.x - p.x, q.y - p.y)
+    return `${(p.x + ((q.x - p.x) / d) * by).toFixed(1)} ${(p.y + ((q.y - p.y) / d) * by).toFixed(1)}`
+  }
+  const path = corners.map((p, i) => {
+    const [a, b] = [corners.at(i - 1)!, corners[(i + 1) % corners.length]]
+    const r = Math.min(radius, Math.hypot(a.x - p.x, a.y - p.y) / 2, Math.hypot(b.x - p.x, b.y - p.y) / 2)
+    const right = (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x) > 0
+    return `${towards(p, a, r)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 ${right ? 1 : 0} ${towards(p, b, r)}`
+  })
+  return `M${path.join('L')}Z`
 }
 
 export interface Bounds {
