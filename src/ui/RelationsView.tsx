@@ -388,7 +388,7 @@ export function RelationsView() {
         <div className="map-area">
         <svg ref={svg} className="map" data-linking={!!linking || undefined} viewBox={`${cam.left} ${cam.top} ${size.width * unit} ${size.height * unit}`} {...pointer} role="group" aria-label="Map of relations">
           <defs>
-            <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M1 1l5.5 3L1 7" />
             </marker>
           </defs>
@@ -481,14 +481,15 @@ function Edge({ relation, a, b, bend, named, dim, onHover }: { relation: Relatio
     const stop = rim(p, mid.x - p.x, mid.y - p.y) + gap
     return { x: p.x + ((mid.x - p.x) / d) * stop, y: p.y + ((mid.y - p.y) / d) * stop }
   }
-  const from = trim(a, 3)
+  const mutual = isMutual(type)
+  const from = trim(a, mutual ? 5 : 3)
   const to = trim(b, 5)
   const label = { x: from.x / 4 + mid.x / 2 + to.x / 4, y: from.y / 4 + mid.y / 2 + to.y / 4 }
   const path = `M${from.x} ${from.y}Q${mid.x} ${mid.y} ${to.x} ${to.y}`
   return (
     <g data-relation={relation.id} onPointerEnter={() => onHover(relation.id)} onPointerLeave={() => onHover(null)} className={`edge${dim ? ' dim' : ''}${relation.secret ? ' hush' : ''}`} data-colour={world.relationFamilies.find((f) => f.id === type.familyId)?.colour ?? 8}>
       <path className="hit" d={path} />
-      <path d={path} markerEnd={isMutual(type) ? undefined : 'url(#arrow)'} />
+      <path d={path} markerStart={mutual ? 'url(#arrow)' : undefined} markerEnd="url(#arrow)" />
       {named && <text x={label.x} y={label.y + 3}>{type.forward}</text>}
     </g>
   )
