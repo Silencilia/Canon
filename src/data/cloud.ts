@@ -1,0 +1,120 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { migrate } from './migrate'
+import type { Repository } from './repository'
+import { changesBetween, worldFromRows } from './rows'
+import { sampleWorld } from './sample'
+import type { World } from './types'
+
+const EXIT_KEY = 'canon.cloud.unsaved'
+const OPEN_KEY = 'canon.cloud.open'
+
+interface Unsaved {
+  userId: string
+  revision: number
+  world: World
+}
+
+/** Saves in Supabase, sending only what changed. The tables are in supabase/migrations. */
+export function cloudRepository(client: SupabaseClient, userId: string): Repository {
+  /** What the database holds, as far as this window knows. */
+  let saved: { world: World; revision: number } | null = null
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const fail = (error: { message: string; code?: string } | null) => {
+    if (!error) return
+    if (error.code === 'PT409') throw new Error('this world was changed in another window or on another device. Reload to see it. Your changes will open as a separate copy.')
+    throw new Error(error.message)
+  }
+  const send = async (world: World) => {
+    const before = saved?.world.id === world.id ? saved : null
+    if (before?.world === world) return
+    const { data, error } = await client.rpc('save_world', {
+      p_id: world.id,
+      p_name: world.name,
+      p_positions: world.positions,
+      p_revision: before?.revision ?? 0,
+      p_changes: changesBetween(before?.world ?? null, world),
+    })
+    fail(error)
+    saved = { world, revision: data as number }
+    localStorage.setItem(OPEN_KEY, world.id)
+    localStorage.removeItem(EXIT_KEY)
+  }
+  /** One save at a time, because each builds on the revision the last one made. */
+  const save = (world: World) => {
+    const turn = queue.then(() => send(world))
+    queue = turn.catch(() => {})
+    return turn
+  }
+  const fetchWorld = async (id: string): Promise<World | null> => {
+    const { data, error } = await client.rpc('load_world', { p_id: id })
+    fail(error)
+    if (!data) return null
+    saved = { world: worldFromRows(data), revision: data.revision }
+    localStorage.setItem(OPEN_KEY, id)
+    return saved.world
+  }
+  const worlds = async () => {
+    const { data, error } = await client.from('worlds').select('id, name').order('updated_at', { ascending: false })
+    fail(error)
+    return data ?? []
+  }
+
+  /** Changes left over from a window that closed before they were sent. */
+  const recover = async (): Promise<World | null> => {
+    const kept = localStorage.getItem(EXIT_KEY)
+    if (!kept) return null
+    const unsaved = JSON.parse(kept) as Unsaved
+    if (unsaved.userId !== userId) return null
+    const world = migrate(unsaved.world)
+    await fetchWorld(world.id)
+    if (saved && saved.revision !== unsaved.revision) {
+      // Someone else saved in between, so neither version may replace the other.
+      const copy = { ...world, id: crypto.randomUUID(), name: `${world.name} (unsaved copy)` }
+      await save(copy)
+      return copy
+    }
+    await save(world)
+    return world
+  }
+
+  const imagePath = (id: string) => `${userId}/${id}`
+  return {
+    worlds,
+    save,
+    async load(id) {
+      if (id) {
+        const world = await fetchWorld(id)
+        if (!world) throw new Error('That world is no longer there.')
+        return world
+      }
+      const recovered = await recover()
+      if (recovered) return recovered
+      const all = await worlds()
+      const open = all.find((w) => w.id === localStorage.getItem(OPEN_KEY)) ?? all[0]
+      const world = open && (await fetchWorld(open.id))
+      if (world) return world
+      const first = sampleWorld()
+      await save(first)
+      return first
+    },
+    saveOnExit(world) {
+      const revision = saved?.world.id === world.id ? saved.revision : 0
+      localStorage.setItem(EXIT_KEY, JSON.stringify({ userId, revision, world } satisfies Unsaved))
+    },
+    async deleteWorld(id) {
+      fail((await client.from('worlds').delete().eq('id', id)).error)
+    },
+    async signOut() {
+      await client.auth.signOut()
+    },
+    async getImage(id) {
+      const { data } = await client.storage.from('images').download(imagePath(id))
+      return data ?? undefined
+    },
+    async putImage(id, image) {
+      const { error } = await client.storage.from('images').upload(imagePath(id), image, { contentType: image.type, upsert: true })
+      fail(error)
+    },
+  }
+}

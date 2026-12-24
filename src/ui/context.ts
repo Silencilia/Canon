@@ -1,0 +1,87 @@
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import type { CodexStore } from '../data/store'
+
+export type View = 'entries' | 'events' | 'timeline' | 'relations' | 'story'
+export const VIEWS: View[] = ['entries', 'events', 'timeline', 'relations', 'story']
+
+/**
+ * What the systems share as the user moves between them: the selected
+ * entry, the open scene and the moment in time being looked at.
+ */
+export interface Place {
+  view: View
+  entryId?: string
+  sceneId?: string
+}
+
+export interface Canon {
+  store: CodexStore
+  place: Place
+  go(next: Partial<Place>): void
+  /** A year on the shared axis, or null for all time. */
+  asOf: number | null
+  setAsOf(axis: number | null): void
+}
+
+export const CanonContext = createContext<Canon | null>(null)
+
+export function useCanon() {
+  const canon = useContext(CanonContext)
+  if (!canon) throw new Error('useCanon needs a CanonContext')
+  const world = useSyncExternalStore(canon.store.subscribe, canon.store.snapshot)
+  return { ...canon, world }
+}
+
+function readHash(): Place {
+  const [view, entryId, sceneId] = location.hash.slice(1).split('/').map(decodeURIComponent)
+  return { view: VIEWS.find((v) => v === view) ?? 'entries', entryId: entryId || undefined, sceneId: sceneId || undefined }
+}
+
+/** Keeps the place in the address, so the Back button works across all of them. */
+export function usePlace(): [Place, (next: Partial<Place>) => void] {
+  const [place, setPlace] = useState(readHash)
+  useEffect(() => {
+    const read = () => setPlace(readHash())
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  }, [])
+  const go = (next: Partial<Place>) => {
+    const p = { ...readHash(), ...next }
+    location.hash = [p.view, p.entryId ?? '', p.sceneId ?? ''].map(encodeURIComponent).join('/')
+  }
+  return [place, go]
+}
+
+/** Small view preferences, such as which categories are folded. Not part of the world. */
+export function usePreference<T>(name: string, initial: T): [T, (next: T) => void] {
+  const key = `canon.view.${name}`
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = localStorage.getItem(key)
+      return saved ? (JSON.parse(saved) as T) : initial
+    } catch {
+      return initial
+    }
+  })
+  return [
+    value,
+    (next) => {
+      setValue(next)
+      localStorage.setItem(key, JSON.stringify(next))
+    },
+  ]
+}
+
+export function useImageUrl(imageId: string | undefined): string | null {
+  const { store } = useCanon()
+  const [loaded, setLoaded] = useState<{ id: string; url: string | null } | null>(null)
+  useEffect(() => {
+    if (!imageId) return
+    let current = true
+    void store.imageUrl(imageId).then((url) => current && setLoaded({ id: imageId, url }))
+    return () => {
+      current = false
+    }
+  }, [store, imageId])
+  return imageId && loaded?.id === imageId ? loaded.url : null
+}

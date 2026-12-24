@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from 'react'
+import { makeBackup, restoreBackup } from '../data/backup'
+import type { WorldInfo } from '../data/repository'
+import { blankWorld } from '../data/sample'
+import { useCanon } from './context'
+import { Icon } from './Icon'
+
+/** Everything about whole worlds: naming, switching, adding and backing up. */
+export function Worlds({ onClose }: { onClose(): void }) {
+  const { store, world, go, setAsOf } = useCanon()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const [others, setOthers] = useState<WorldInfo[]>([])
+  const [removing, setRemoving] = useState<string | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => dialog.current?.showModal(), [])
+  useEffect(() => {
+    void store.repository.worlds().then((all) => setOthers(all.filter((w) => w.id !== world.id)))
+  }, [store, world.id])
+
+  const leave = async (move: Promise<void>, failure: string) => {
+    try {
+      await move
+      setAsOf(null)
+      go({ entryId: undefined, sceneId: undefined })
+      dialog.current?.close()
+    } catch {
+      setError(failure)
+    }
+  }
+  const save = async () => {
+    const url = URL.createObjectURL(await makeBackup(store))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `canon-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+  const remove = async (id: string) => {
+    await store.repository.deleteWorld(id)
+    setOthers(others.filter((w) => w.id !== id))
+  }
+
+  return (
+    <dialog ref={dialog} className="worlds" aria-label="Worlds" onClose={onClose} onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
+      <div>
+        <button className="close" aria-label="Close" onClick={() => dialog.current?.close()}>
+          <Icon name="close" size={16} />
+        </button>
+        <label>
+          This world
+          <input className="peek-title" value={world.name} placeholder="Untitled world" onChange={(e) => store.change((w) => ({ ...w, name: e.target.value }))} />
+        </label>
+        <p className="actions">
+          <button title="Download one file with everything, images included" onClick={() => void save()}>Back up</button>
+          <button onClick={() => file.current?.click()}>Open a backup</button>
+          <input
+            ref={file}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Backup file"
+            hidden
+            onChange={(e) => {
+              const chosen = e.target.files?.[0]
+              e.target.value = ''
+              if (chosen) void leave(restoreBackup(store, chosen), 'That file is not a Canon backup.')
+            }}
+          />
+        </p>
+        <h3>Other worlds</h3>
+        {others.map((w) => (
+          <div key={w.id} className="other-world">
+            <button className="row" onClick={() => void leave(store.openWorld(w.id), 'That world could not be opened.')}>
+              {w.name || 'Untitled world'}
+            </button>
+            {removing === w.id ? (
+              <button className="text danger" onClick={() => void remove(w.id)}>Delete for good</button>
+            ) : (
+              <button className="text" aria-label={`Delete ${w.name}`} onClick={() => setRemoving(w.id)}>Delete</button>
+            )}
+          </div>
+        ))}
+        <button onClick={() => void leave(store.addWorld(blankWorld('New world')), 'The new world could not be saved.')}>New empty world</button>
+        {store.repository.signOut && (
+          <p className="sign-out">
+            <button className="text" onClick={() => void store.flush().then(() => store.repository.signOut!())}>Sign out</button>
+          </p>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+    </dialog>
+  )
+}

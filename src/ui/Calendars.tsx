@@ -1,0 +1,161 @@
+import { useState } from 'react'
+import { dependents, epochs, formatAxisYear, type Calendar } from '../data/dates'
+import { useCanon } from './context'
+
+/** The world's calendars and how they line up with each other. */
+export function Calendars({ shownIn, onShowIn }: { shownIn: string; onShowIn(id: string): void }) {
+  const { store, world } = useCanon()
+  const { calendars } = world
+  const add = () => {
+    const main = calendars.find((c) => !c.anchor) ?? calendars[0]
+    store.add('calendars', { id: crypto.randomUUID(), name: 'New calendar', abbr: freeAbbr(calendars), aliases: [], anchor: { calendarId: main.id, year: 1, own: 1 }, yearLength: 1, months: 12 })
+  }
+  return (
+    <section className="calendars" aria-label="Calendars">
+      {calendars.map((c) => (
+        <CalendarCard key={c.id} calendar={c} />
+      ))}
+      <p>
+        <button onClick={add}>New calendar</button>
+        {calendars.length > 1 && (
+          <label>
+            Show years in{' '}
+            <select value={shownIn} onChange={(e) => onShowIn(e.target.value)}>
+              <option value="">the calendar in use at the time</option>
+              {calendars.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </p>
+    </section>
+  )
+}
+
+/** Two calendars with one short form could not be told apart in a typed date. */
+function freeAbbr(calendars: Calendar[]): string {
+  for (let n = 1; ; n++) if (!calendars.some((c) => c.abbr === `C${n}`)) return `C${n}`
+}
+
+function CalendarCard({ calendar: c }: { calendar: Calendar }) {
+  const { store, world, setAsOf } = useCanon()
+  const { calendars } = world
+  const [moveTo, setMoveTo] = useState<string | null>(null)
+  const others = calendars.filter((x) => x.id !== c.id)
+  // A calendar can't be placed by one that is itself placed by it.
+  const below = dependents(c.id, calendars)
+  const bases = others.filter((x) => !below.has(x.id))
+  const patch = (p: Partial<Calendar>) => store.patch('calendars', c.id, p)
+  const anchor = (p: Partial<NonNullable<Calendar['anchor']>>) => patch({ anchor: { ...c.anchor!, ...p } })
+  const clash = others.some((x) => x.abbr.trim().toLowerCase() === c.abbr.trim().toLowerCase())
+  const base = others.find((x) => x.id === c.anchor?.calendarId)
+  return (
+    <div className="calendar">
+      <label>
+        Name
+        <input value={c.name} onChange={(e) => patch({ name: e.target.value })} />
+      </label>
+      <label>
+        Short form
+        <input className="short" value={c.abbr} aria-invalid={clash || !c.abbr.trim() || undefined} onChange={(e) => patch({ abbr: e.target.value })} />
+      </label>
+      <label>
+        Also written
+        <TextList value={c.aliases} label={`Other ways to write ${c.name}`} onChange={(aliases) => patch({ aliases })} />
+      </label>
+      <label>
+        Months
+        <NumberBox label={`Months in a year of ${c.name}`} value={c.months} min={1} onChange={(months) => patch({ months })} />
+      </label>
+      {base ? (
+        <>
+          <span className="link-line">
+            Year <NumberBox label={`Year of ${c.name}`} value={c.anchor!.own} onChange={(own) => anchor({ own })} />
+            is year <NumberBox label={`Matching year of ${base.name}`} value={c.anchor!.year} onChange={(year) => anchor({ year })} />
+            of{' '}
+            <select aria-label={`Calendar that ${c.name} is linked to`} value={base.id} onChange={(e) => {
+              // Moving the link to another calendar keeps this one where it is in time.
+              const to = e.target.value
+              const start = epochs(calendars).get(c.id)!
+              const year = Number.parseInt(formatAxisYear(start, calendars, to))
+              patch({ anchor: { calendarId: to, own: 1, year: start < epochs(calendars).get(to)! ? -year : year } })
+            }}>
+              {bases.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </select>
+          </span>
+          <label>
+            Its year lasts
+            <NumberBox label={`Length of a year of ${c.name}`} value={c.yearLength} min={0.01} whole={false} onChange={(yearLength) => patch({ yearLength })} />
+            main years
+          </label>
+        </>
+      ) : (
+        others.length > 0 && <span className="quiet">Main calendar. The others are placed in time by it.</span>
+      )}
+      {others.length > 0 &&
+        (moveTo === null ? (
+          <button className="text danger" aria-label={`Remove ${c.name}`} onClick={() => setMoveTo(others[0].id)}>Remove</button>
+        ) : (
+          <span className="link-line">
+            Rewrite its dates in{' '}
+            <select aria-label="Calendar for its dates" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+              {others.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => {
+                store.deleteCalendar(c.id, moveTo)
+                setAsOf(null)
+              }}
+            >
+              Remove calendar
+            </button>
+            <button className="text" onClick={() => setMoveTo(null)}>Cancel</button>
+          </span>
+        ))}
+      {clash && <small className="error">Another calendar has this short form, so a typed date could mean either.</small>}
+      {c.note && <small className="quiet">{c.note}</small>}
+    </div>
+  )
+}
+
+/** A number that is only taken once it makes sense. There is no year 0. */
+function NumberBox({ label, value, min, whole = true, onChange }: { label: string; value: number; min?: number; whole?: boolean; onChange(n: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      type="number"
+      className="short"
+      aria-label={label}
+      step={whole ? 1 : 'any'}
+      min={min}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = e.target.valueAsNumber
+        if (Number.isFinite(n) && n !== 0 && (min === undefined || n >= min) && (!whole || Number.isInteger(n))) onChange(n)
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}
+
+function TextList({ value, label, onChange }: { value: string[]; label: string; onChange(next: string[]): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      aria-label={label}
+      placeholder="Separate with commas"
+      value={draft ?? value.join(', ')}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        onChange(e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean))
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  )
+}

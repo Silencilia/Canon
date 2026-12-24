@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+.env.*
+dist-single
+private
+Canon prototype.html
+!.env.example

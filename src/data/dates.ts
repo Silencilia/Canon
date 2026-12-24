@@ -1,0 +1,232 @@
+/**
+ * Dates in the world's own calendars, written as precisely as they are known.
+ * Every date maps to a range on one shared axis, so calendars can be compared.
+ */
+
+export interface Calendar {
+  id: string
+  name: string
+  abbr: string
+  /** Other ways this calendar is written, accepted when typing a date. */
+  aliases: string[]
+  /** How this calendar lines up with another: its year `own` is their year `year`. The main calendar has none. */
+  anchor?: { calendarId: string; year: number; own: number }
+  /** How long its year is, measured in years of the main calendar. Normally 1. */
+  yearLength: number
+  /** Months in a year. */
+  months: number
+  note?: string
+}
+
+export type Precision = 'month' | 'year' | 'decade' | 'century'
+
+export interface WorldDate {
+  calendarId: string
+  /** First year of the period. Negative years come before year 1. There is no year 0. */
+  year: number
+  month?: number
+  precision: Precision
+  approximate?: boolean
+}
+
+/** Half-open: from is included, to is not. */
+export interface AxisRange {
+  from: number
+  to: number
+}
+
+const YEARS: Record<Exclude<Precision, 'month'>, number> = { year: 1, decade: 10, century: 100 }
+
+/** Years since the start of year 1. There is no year 0, so -1 is the year just before. */
+const elapsed = (year: number) => (year > 0 ? year - 1 : year)
+const yearAfter = (years: number) => (years >= 0 ? Math.floor(years) + 1 : Math.floor(years))
+
+const resolved = new WeakMap<Calendar[], Map<string, number>>()
+
+/** Where year 1 of each calendar begins on the shared axis, following each one's link to another. */
+export function epochs(calendars: Calendar[]): Map<string, number> {
+  const known = resolved.get(calendars)
+  if (known) return known
+  const found = new Map<string, number>()
+  const visit = (cal: Calendar, seen: string[]): number => {
+    const done = found.get(cal.id)
+    if (done !== undefined) return done
+    const base = cal.anchor && !seen.includes(cal.id) ? calendars.find((c) => c.id === cal.anchor!.calendarId) : undefined
+    const epoch = base ? visit(base, [...seen, cal.id]) + elapsed(cal.anchor!.year) * base.yearLength - elapsed(cal.anchor!.own) * cal.yearLength : 1
+    found.set(cal.id, epoch)
+    return epoch
+  }
+  calendars.forEach((c) => visit(c, []))
+  resolved.set(calendars, found)
+  return found
+}
+
+const pick = (calendars: Calendar[], id: string) => calendars.find((c) => c.id === id) ?? calendars[0]
+
+export function toAxis(date: WorldDate, calendars: Calendar[]): AxisRange {
+  const cal = pick(calendars, date.calendarId)
+  const start = epochs(calendars).get(cal.id)! + elapsed(date.year) * cal.yearLength
+  if (date.precision === 'month') {
+    const month = cal.yearLength / cal.months
+    const from = start + ((date.month ?? 1) - 1) * month
+    return { from, to: from + month }
+  }
+  return { from: start, to: start + YEARS[date.precision] * cal.yearLength }
+}
+
+/** The year of a calendar that is running at a point on the axis. */
+export function yearAt(axis: number, calendarId: string, calendars: Calendar[]): number {
+  const cal = pick(calendars, calendarId)
+  // A sliver is added so that a year boundary never rounds down into the year before.
+  return yearAfter((axis - epochs(calendars).get(cal.id)!) / cal.yearLength + 1e-9)
+}
+
+/** Calendars that depend on this one for their place in time, directly or not. */
+export function dependents(id: string, calendars: Calendar[]): Set<string> {
+  const found = new Set([id])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const c of calendars) {
+      if (c.anchor && found.has(c.anchor.calendarId) && !found.has(c.id)) {
+        found.add(c.id)
+        grew = true
+      }
+    }
+  }
+  return found
+}
+
+/** The same date in another calendar. A decade or century rarely lines up, so it becomes an approximate year. */
+export function convertDate(date: WorldDate, to: string, calendars: Calendar[]): WorldDate {
+  if (date.calendarId === to) return date
+  const { from } = toAxis(date, calendars)
+  const year = yearAt(from, to, calendars)
+  const vague = date.precision === 'decade' || date.precision === 'century'
+  return { calendarId: to, year, precision: 'year', ...((vague || date.approximate) && { approximate: true }) }
+}
+
+/** Takes a calendar away and lines the others up with its replacement, so that nothing moves in time. */
+export function withoutCalendar(id: string, replacementId: string, calendars: Calendar[]): Calendar[] {
+  const rest = calendars.filter((c) => c.id !== id)
+  const start = epochs(calendars)
+  const orphan = (c: Calendar) => c.anchor?.calendarId === id
+  const replacement = rest.find((c) => c.id === replacementId)!
+  // The replacement takes over the lost calendar's own link, unless that link led back to it.
+  const removed = calendars.find((c) => c.id === id)!
+  const parent = removed.anchor && removed.anchor.calendarId !== replacementId ? removed.anchor.calendarId : undefined
+  const link = (c: Calendar, to: string | undefined): Calendar => {
+    if (!to || to === c.id) return { ...c, anchor: undefined }
+    return { ...c, anchor: { calendarId: to, year: yearAt(start.get(c.id)!, to, calendars), own: 1 } }
+  }
+  return rest.map((c) => (!orphan(c) ? c : c.id === replacement.id ? link(c, parent) : link(c, replacementId)))
+}
+
+function ordinal(n: number): string {
+  const tail = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+  return `${n}${tail}`
+}
+
+export function formatDate(date: WorldDate, calendars: Calendar[]): string {
+  const cal = pick(calendars, date.calendarId)
+  const before = date.year < 0
+  const y = Math.abs(date.year)
+  let text: string
+  if (date.precision === 'century') text = `${ordinal(before ? Math.ceil(y / 100) : Math.floor((y - 1) / 100) + 1)} century`
+  else if (date.precision === 'decade') text = `${y}s`
+  else text = date.precision === 'month' ? `${y}-${String(date.month).padStart(2, '0')}` : `${y}`
+  return `${date.approximate ? 'c. ' : ''}${text} ${before ? 'before ' : ''}${cal.abbr}`
+}
+
+export function formatRange(start: WorldDate | undefined, end: WorldDate | undefined, calendars: Calendar[]): string {
+  if (!start && !end) return ''
+  if (!end) return formatDate(start!, calendars)
+  if (!start) return `until ${formatDate(end, calendars)}`
+  return `${formatDate(start, calendars)} – ${formatDate(end, calendars)}`
+}
+
+/** The given calendar, or else whichever began most recently. */
+export function calendarAt(axis: number, calendars: Calendar[], calendarId?: string): Calendar {
+  const start = epochs(calendars)
+  const byStart = [...calendars].sort((a, b) => start.get(a.id)! - start.get(b.id)!)
+  return calendars.find((c) => c.id === calendarId) ?? byStart.filter((c) => start.get(c.id)! <= axis + 1e-9).at(-1) ?? byStart[0]
+}
+
+/** The month running at a point on the axis. */
+export function monthAt(axis: number, calendars: Calendar[], calendarId?: string): number {
+  const cal = calendarAt(axis, calendars, calendarId)
+  const years = (axis - epochs(calendars).get(cal.id)!) / cal.yearLength + 1e-9
+  return Math.floor((years - Math.floor(years)) * cal.months) + 1
+}
+
+export function formatAxisYear(axis: number, calendars: Calendar[], calendarId?: string): string {
+  const cal = calendarAt(axis, calendars, calendarId)
+  const n = yearAt(axis, cal.id, calendars)
+  return n > 0 ? `${n} ${cal.abbr}` : `${-n} before ${cal.abbr}`
+}
+
+const HAN: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+
+/** Turns Chinese numerals up to 9999, and 元 for the first year, into digits. */
+function hanToDigits(text: string): string {
+  return text.replace(/元(?=年)/g, '1').replace(/[零〇一二两三四五六七八九十百千]+/g, (run) => {
+    if (!/[十百千]/.test(run)) return [...run].map((c) => HAN[c]).join('')
+    let total = 0
+    let digit = 0
+    for (const c of run) {
+      const unit = { 十: 10, 百: 100, 千: 1000 }[c]
+      if (unit) {
+        total += (digit || 1) * unit
+        digit = 0
+      } else digit = HAN[c]
+    }
+    return String(total + digit)
+  })
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Reads dates as people write them: "1577", "c. 1570s RK", "5th century", "16 LY",
+ * "1577-03", "2nd century before RK", "王历1577年", "灯历十六年".
+ */
+export function parseDate(input: string, calendars: Calendar[]): WorldDate | null {
+  let text = hanToDigits(input.trim()).toLowerCase()
+  if (!text) return null
+
+  let calendarId = calendars[0].id
+  const labels = calendars
+    .flatMap((c) => [c.name, c.abbr, ...c.aliases].filter(Boolean).map((label) => ({ id: c.id, label: label.toLowerCase() })))
+    .sort((a, b) => b.label.length - a.label.length)
+  for (const { id, label } of labels) {
+    // Latin labels must be whole words, so that "nc" is not found inside another word.
+    const found = /^[a-z0-9 ]+$/.test(label) ? new RegExp(`(?<![a-z])${escape(label)}(?![a-z])`) : new RegExp(escape(label))
+    if (found.test(text)) {
+      text = text.replace(found, ' ')
+      calendarId = id
+      break
+    }
+  }
+
+  const take = (pattern: RegExp) => {
+    const hit = pattern.test(text)
+    if (hit) text = text.replace(pattern, ' ')
+    return hit
+  }
+  const approximate = take(/^\s*(c\.?|ca\.?|circa|about|around|约)(?=[\s\d])|\s*(左右|前后)/)
+  const before = take(/\bbefore\b|前/) || take(/^\s*-(?=\d)/)
+  const base = { calendarId, ...(approximate ? { approximate } : {}) }
+  text = text.replace(/\s+/g, ' ').trim()
+
+  let m = /^(\d{1,3})(?:st|nd|rd|th)? ?(?:century|c|世纪)$/.exec(text)
+  if (m && +m[1] > 0) {
+    return { ...base, precision: 'century', year: before ? -(+m[1] * 100) : (+m[1] - 1) * 100 + 1 }
+  }
+  m = /^(\d{1,5}) ?(?:s|年代)$/.exec(text)
+  if (m && +m[1] > 0) return { ...base, precision: 'decade', year: before ? -m[1] : +m[1] }
+  m = /^(\d{1,5}) ?(?:[-/年] ?(\d{1,2}) ?月?|年)?$/.exec(text)
+  if (!m || +m[1] === 0) return null
+  const year = before ? -m[1] : +m[1]
+  if (!m[2]) return { ...base, precision: 'year', year }
+  const month = +m[2]
+  return month >= 1 && month <= pick(calendars, calendarId).months ? { ...base, precision: 'month', year, month } : null
+}

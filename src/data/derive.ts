@@ -1,0 +1,158 @@
+import { formatDate, toAxis, type AxisRange, type WorldDate } from './dates'
+import { linkedIds } from './links'
+import { classOf, mainName, type Chapter, type Entry, type Moment, type Relation, type Scene, type World } from './types'
+
+/**
+ * Everything the four systems tell each other. Nothing here is stored: it is all
+ * worked out from the world, so the systems cannot drift apart.
+ */
+
+export const findEntry = (world: World, id: string | undefined): Entry | undefined =>
+  id === undefined ? undefined : world.entries.find((e) => e.id === id)
+
+/** An entry's whole time on the axis. Open ends are null. */
+export function entrySpan(entry: Entry, world: World): { from: number | null; to: number | null } {
+  const start = entry.start && toAxis(entry.start, world.calendars)
+  const end = entry.end && toAxis(entry.end, world.calendars)
+  return { from: start?.from ?? null, to: end?.to ?? null }
+}
+
+/** When an event happens. Without an end date it lasts as long as its start date is vague. */
+export function eventRange(event: Entry, world: World): AxisRange | null {
+  if (!event.start) return null
+  const start = toAxis(event.start, world.calendars)
+  return event.end ? { from: start.from, to: Math.max(start.to, toAxis(event.end, world.calendars).to) } : start
+}
+
+export function datedEvents(world: World): { event: Entry; range: AxisRange }[] {
+  return world.entries
+    .filter((e) => classOf(world, e) === 'event')
+    .flatMap((event) => {
+      const range = eventRange(event, world)
+      return range ? [{ event, range }] : []
+    })
+    .sort((a, b) => a.range.from - b.range.from || a.range.to - b.range.to)
+}
+
+export function eventsInvolving(world: World, id: string): Entry[] {
+  const at = (e: Entry) => eventRange(e, world)?.from ?? Infinity
+  return world.entries.filter((e) => classOf(world, e) === 'event' && e.involved?.includes(id)).sort((a, b) => at(a) - at(b))
+}
+
+// Relations
+
+function momentRange(moment: Moment | undefined, world: World): AxisRange | null {
+  if (!moment) return null
+  if ('date' in moment) return toAxis(moment.date, world.calendars)
+  const event = findEntry(world, moment.eventId)
+  return event ? eventRange(event, world) : null
+}
+
+/** Whether a relation holds at a time. A relation begun by an event holds from that event on. */
+export function holdsAt(relation: Relation, axis: number | null, world: World): boolean {
+  if (axis === null) return true
+  const start = momentRange(relation.start, world)
+  const end = momentRange(relation.end, world)
+  return (!start || start.from <= axis) && (!end || end.from > axis)
+}
+
+export function existsAt(entry: Entry, axis: number | null, world: World): boolean {
+  if (axis === null) return true
+  const { from, to } = entrySpan(entry, world)
+  return (from === null || from <= axis) && (to === null || to > axis)
+}
+
+export function momentText(moment: Moment, world: World): string {
+  if ('date' in moment) return formatDate(moment.date, world.calendars)
+  const event = findEntry(world, moment.eventId)
+  return event ? mainName(event) : 'a deleted event'
+}
+
+export const relationsOf = (world: World, id: string) => world.relations.filter((r) => r.from === id || r.to === id)
+
+// Story
+
+export interface PlacedScene {
+  scene: Scene
+  chapter: Chapter
+  /** Such as "2.3", for the third scene of the second chapter. */
+  number: string
+}
+
+/** A storyline's scenes in the order they are told. */
+export function scenesInOrder(world: World, storylineId: string): PlacedScene[] {
+  return world.chapters
+    .filter((c) => c.storylineId === storylineId)
+    .flatMap((chapter, i) =>
+      world.scenes.filter((s) => s.chapterId === chapter.id).map((scene, j) => ({ scene, chapter, number: `${i + 1}.${j + 1}` })),
+    )
+}
+
+export const allScenes = (world: World) => world.storylines.flatMap((s) => scenesInOrder(world, s.id))
+
+/** A scene's date: its earliest dated event, or else the date set on the scene. */
+export function sceneRange(scene: Scene, world: World): AxisRange | null {
+  const ranges = scene.eventIds.flatMap((id) => {
+    const event = findEntry(world, id)
+    const range = event && eventRange(event, world)
+    return range ? [range] : []
+  })
+  if (ranges.length) return ranges.reduce((a, b) => (b.from < a.from ? b : a))
+  return scene.date ? toAxis(scene.date, world.calendars) : null
+}
+
+export function sceneDate(scene: Scene, world: World): WorldDate | undefined {
+  const range = sceneRange(scene, world)
+  const event = scene.eventIds.map((id) => findEntry(world, id)).find((e) => e && eventRange(e, world)?.from === range?.from)
+  return event?.start ?? scene.date
+}
+
+/** Characters in a scene: the point of view, plus every character its text links to. */
+export function castOf(scene: Scene, world: World): Entry[] {
+  const ids = linkedIds(scene.body)
+  if (scene.povId) ids.add(scene.povId)
+  return world.entries.filter((e) => classOf(world, e) === 'character' && ids.has(e.id))
+}
+
+/** Scenes an entry appears in, in any role. */
+export function scenesWith(world: World, id: string): PlacedScene[] {
+  return allScenes(world).filter(
+    ({ scene }) => scene.povId === id || scene.placeId === id || scene.eventIds.includes(id) || linkedIds(scene.body).has(id),
+  )
+}
+
+/** How the telling jumps in time from the previous dated scene. */
+export function timeJump(scenes: PlacedScene[], position: number, world: World): { years: number; back: boolean } | null {
+  const here = sceneRange(scenes[position].scene, world)
+  if (!here) return null
+  for (let i = position - 1; i >= 0; i--) {
+    const before = sceneRange(scenes[i].scene, world)
+    if (!before) continue
+    // Vague dates that overlap are not a jump.
+    if (here.from < before.to && before.from < here.to) return null
+    const years = Math.round(Math.abs(here.from - before.from))
+    return { years, back: here.from < before.from }
+  }
+  return null
+}
+
+/** Places where the scene contradicts the rest of the world. Vague dates get the benefit of the doubt. */
+export function continuityIssues(scene: Scene, world: World): string[] {
+  const at = sceneRange(scene, world)
+  if (!at) return []
+  const present = [...castOf(scene, world)]
+  const place = findEntry(world, scene.placeId)
+  if (place) present.push(place)
+  return present.flatMap((entry) => {
+    const name = mainName(entry)
+    const { from, to } = entrySpan(entry, world)
+    const person = classOf(world, entry) === 'character'
+    if (from !== null && at.to <= from) {
+      return [`${name} ${person ? 'is not born' : 'does not exist'} until ${formatDate(entry.start!, world.calendars)}.`]
+    }
+    if (to !== null && at.from >= to) {
+      return [`${name} ${person ? 'died' : 'ended'} in ${formatDate(entry.end!, world.calendars)}, before this scene.`]
+    }
+    return []
+  })
+}
