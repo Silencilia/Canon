@@ -3,6 +3,7 @@ import { convertDate, withoutCalendar, type WorldDate } from './dates'
 import { withoutRelationType } from './relationKinds'
 import type { Repository } from './repository'
 import type { ClassId, EntryTypeDef } from './taxonomy'
+import { inListOrder } from './types'
 import type { Chapter, Entry, Folder, Moment, Relation, Scene, World } from './types'
 
 type Patch<T> = Partial<Omit<T, 'id'>>
@@ -108,7 +109,34 @@ export class CodexStore {
 
   /** Changing type leaves the old type's folders behind. */
   setType(id: string, typeId: string) {
-    this.updateEntry(id, { typeId, folderId: undefined })
+    this.updateEntry(id, { typeId, folderId: undefined, order: undefined })
+  }
+
+  /** Puts an entry in a list, before another entry or at the end. */
+  placeEntry(id: string, typeId: string, folderId: string | undefined, beforeId?: string) {
+    if (id === beforeId) return
+    this.change((w) => {
+      const entry = w.entries.find((e) => e.id === id)
+      if (!entry) return w
+      const list = w.entries.filter((e) => e.id !== id && e.typeId === typeId && e.folderId === folderId).sort(inListOrder)
+      const found = list.findIndex((e) => e.id === beforeId)
+      const at = found < 0 ? list.length : found
+      const [before, after] = [list[at - 1]?.order, list[at]?.order]
+      const moved = { ...entry, typeId, folderId }
+      // Between two placed entries there is usually room, so only this one has to change.
+      const order = at === 0 ? (after === undefined ? undefined : after - 1) : before === undefined ? undefined : at === list.length ? before + 1 : after === undefined ? undefined : (before + after) / 2
+      if (order !== undefined && order !== before && order !== after) return { ...w, entries: w.entries.map((e) => (e.id === id ? { ...moved, order } : e)) }
+      const places = new Map(list.toSpliced(at, 0, moved).map((e, i) => [e.id, i]))
+      return { ...w, entries: w.entries.map((e) => (places.has(e.id) ? { ...(e.id === id ? moved : e), order: places.get(e.id) } : e)) }
+    })
+  }
+
+  /** Forgets where the entries of one list were placed, so that they are sorted by name again. */
+  sortByName(typeId: string, folderId?: string) {
+    this.change(
+      (w) => ({ ...w, entries: w.entries.map((e) => (e.typeId === typeId && e.folderId === folderId && e.order !== undefined ? { ...e, order: undefined } : e)) }),
+      'Sorted by name.',
+    )
   }
 
   createType(classId: ClassId, name: string): EntryTypeDef {
@@ -121,7 +149,9 @@ export class CodexStore {
   deleteType(type: EntryTypeDef, moveTo: string) {
     this.change((w) => {
       const move = <T extends { typeId: string }>(x: T) => (x.typeId === type.id ? { ...x, typeId: moveTo } : x)
-      return { ...w, types: w.types.filter((t) => t.id !== type.id), entries: w.entries.map(move), folders: w.folders.map(move) }
+      // A place in the old list says nothing about the new one.
+      const loose = (e: Entry) => (e.typeId === type.id && !e.folderId ? { ...e, order: undefined } : e)
+      return { ...w, types: w.types.filter((t) => t.id !== type.id), entries: w.entries.map(loose).map(move), folders: w.folders.map(move) }
     }, `Removed the type ${type.name}.`)
   }
 
@@ -138,7 +168,7 @@ export class CodexStore {
       (w) => ({
         ...w,
         folders: w.folders.filter((f) => f.id !== folder.id).map((f) => (f.parentId === folder.id ? { ...f, parentId: up } : f)),
-        entries: w.entries.map((e) => (e.folderId === folder.id ? { ...e, folderId: up } : e)),
+        entries: w.entries.map((e) => (e.folderId === folder.id ? { ...e, folderId: up, order: undefined } : e)),
       }),
       `Removed the folder ${folder.name}. Its entries are kept.`,
     )

@@ -1,6 +1,6 @@
 import { useMemo, useState, type DragEvent } from 'react'
 import { CLASSES, type ClassId, type EntryTypeDef } from '../data/taxonomy'
-import { isNote, mainName, type Entry, type Folder } from '../data/types'
+import { inListOrder, isNote, mainName, type Entry, type Folder } from '../data/types'
 import { fold } from '../linking/match'
 import { useCanon, usePreference } from './context'
 import { Icon } from './Icon'
@@ -15,6 +15,8 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
   const [renaming, setRenaming] = useState<string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
+  /** The entry that a dropped one would go before or after. */
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null)
   const [dragging, setDragging] = useState<Entry | null>(null)
 
   const q = fold(filter.trim())
@@ -23,7 +25,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
     const mine = new Set(world.types.filter((t) => classes.includes(t.classId)).map((t) => t.id))
     return world.entries
       .filter((e) => (mine.has(e.typeId) || (isNote(e) && !classes.includes('event'))) && (!q || e.names.some((n) => fold(n.text).includes(q))))
-      .sort((a, b) => mainName(a).localeCompare(mainName(b)))
+      .sort(inListOrder)
   }, [world.entries, world.types, classes, q])
 
   const isOpen = (key: string) => !!q || !folded.includes(key)
@@ -60,12 +62,42 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
         if (!dragging) return
         e.preventDefault()
         e.stopPropagation()
-        store.updateEntry(dragging.id, { typeId, folderId })
+        if (dragging.typeId !== typeId || dragging.folderId !== folderId) store.updateEntry(dragging.id, { typeId, folderId, order: undefined })
         setDropOn(null)
         setDragging(null)
       },
     }
   }
+
+  // Only part of a list shows during a search, so entries can't be placed in it then.
+  const canPlace = (entry: Entry) => !q && !isNote(entry)
+  const listOf = (entry: Entry) => visible.filter((e) => e.typeId === entry.typeId && e.folderId === entry.folderId)
+  const place = (id: string, next: Entry, after: boolean) => {
+    const list = listOf(next).filter((e) => e.id !== id)
+    store.placeEntry(id, next.typeId, next.folderId, after ? list[list.indexOf(next) + 1]?.id : next.id)
+  }
+  const rowTarget = (entry: Entry) => ({
+    'data-drop-at': dropAt?.id === entry.id ? (dropAt.after ? 'after' : 'before') : undefined,
+    onDragOver: (e: DragEvent) => {
+      if (!dragging || !canPlace(entry)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const box = e.currentTarget.getBoundingClientRect()
+      const after = e.clientY > box.top + box.height / 2
+      setDropOn(null)
+      if (entry.id === dragging.id) setDropAt(null)
+      else if (dropAt?.id !== entry.id || dropAt.after !== after) setDropAt({ id: entry.id, after })
+    },
+    onDragLeave: () => setDropAt((d) => (d?.id === entry.id ? null : d)),
+    onDrop: (e: DragEvent) => {
+      if (!dragging || !canPlace(entry)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (dropAt && entry.id !== dragging.id) place(dragging.id, entry, dropAt.after)
+      setDropAt(null)
+      setDragging(null)
+    },
+  })
 
   const row = (entry: Entry) => (
     <button
@@ -81,6 +113,16 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       onDragEnd={() => {
         setDragging(null)
         setDropOn(null)
+        setDropAt(null)
+      }}
+      {...rowTarget(entry)}
+      onKeyDown={(e) => {
+        const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+        if (!step || !e.altKey || !canPlace(entry)) return
+        e.preventDefault()
+        const list = listOf(entry)
+        const next = list[list.indexOf(entry) + step]
+        if (next) place(entry.id, next, step > 0)
       }}
       onClick={() => go({ entryId: entry.id })}
     >
@@ -116,11 +158,15 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       </button>
     )
 
-  const tool = (icon: 'plus' | 'folder' | 'pencil' | 'close', label: string, act: () => void) => (
+  const tool = (icon: 'plus' | 'sort' | 'folder' | 'pencil' | 'close', label: string, act: () => void) => (
     <button title={label} aria-label={label} onClick={act}>
       <Icon name={icon} size={14} />
     </button>
   )
+
+  /** Offered only once the user has put entries in an order of their own. */
+  const sortTool = (name: string, typeId: string, folderId?: string) =>
+    world.entries.some((e) => e.typeId === typeId && e.folderId === folderId && e.order !== undefined) && tool('sort', `Sort ${name} by name`, () => store.sortByName(typeId, folderId))
 
   const countIn = (folder: Folder): number =>
     visible.filter((e) => e.folderId === folder.id).length + world.folders.filter((f) => f.parentId === folder.id).reduce((n, f) => n + countIn(f), 0)
@@ -135,6 +181,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
           <span className="tools">
             {tool('plus', `New entry in ${folder.name}`, () => newEntry(type, folder.id))}
             {tool('folder', `New folder in ${folder.name}`, () => newFolder(type.id, folder.id))}
+            {sortTool(folder.name, type.id, folder.id)}
             {tool('pencil', `Rename ${folder.name}`, () => setRenaming(folder.id))}
             {tool('close', `Remove ${folder.name} and keep its entries`, () => store.deleteFolder(folder))}
           </span>
@@ -166,6 +213,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
           <span className="tools">
             {tool('plus', `New ${type.name}`, () => newEntry(type))}
             {tool('folder', `New folder in ${type.name}`, () => newFolder(type.id))}
+            {sortTool(type.name, type.id)}
             {tool('pencil', `Rename the type ${type.name}`, () => setRenaming(type.id))}
             {siblings.length > 0 && tool('close', `Remove the type ${type.name}`, remove)}
           </span>

@@ -21,6 +21,8 @@ export interface Entry {
   imageId?: string
   /** The folder this entry sits in, inside its type. */
   folderId?: string
+  /** Where it was dragged to in its list. Entries that were never placed follow by name. */
+  order?: number
   /** Artifacts only: there is just one of it in the world, like a named sword. */
   unique?: boolean
   /** For an event, when it happens. For anything else, when it begins and ceases to exist. */
@@ -111,3 +113,7 @@ export const isNote = (entry: Entry) => entry.typeId === NOTE
 
 /** Whether an entry stands for one particular thing. Only an artifact can be generic, like "iron sword". */
 export const isParticular = (world: World, entry: Entry) => classOf(world, entry) !== 'artifact' || !!entry.unique
+
+/** The order of entries in one list: first those the user placed, then the rest by name. */
+export const inListOrder = (a: Entry, b: Entry) =>
+  a.order !== undefined && b.order !== undefined ? a.order - b.order : Number(a.order === undefined) - Number(b.order === undefined) || mainName(a).localeCompare(mainName(b))

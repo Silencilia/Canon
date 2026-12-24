@@ -125,7 +125,7 @@ function EntryPage({ entry }: { entry: Entry }) {
             </label>
           )}
           {folders.length > 0 && (
-            <select aria-label="Folder" value={entry.folderId ?? ''} onChange={(e) => store.updateEntry(entry.id, { folderId: e.target.value || undefined })}>
+            <select aria-label="Folder" value={entry.folderId ?? ''} onChange={(e) => store.updateEntry(entry.id, { folderId: e.target.value || undefined, order: undefined })}>
               <option value="">No folder</option>
               {folders.map((f) => (
                 <option key={f.id} value={f.id}>{folderPath(f, world.folders)}</option>

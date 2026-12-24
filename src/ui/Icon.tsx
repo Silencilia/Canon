@@ -7,6 +7,7 @@ const PATHS = {
   chevron: 'M9.5 7l5 5-5 5',
   plus: 'M12 6v12M6 12h12',
   folder: 'M4 7.5V18h16V8.5h-8.5L9.5 6H4z',
+  sort: 'M8 6v12M5 15l3 3 3-3M14 7h6M14 12h4.5M14 17h3',
   pencil: 'M5 19l1-4L16 5l3 3L9 18z',
   filter: 'M5 7h14M8 12h8M10.5 17h3',
   close: 'M7 7l10 10M17 7L7 17',
