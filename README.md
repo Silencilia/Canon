@@ -27,6 +27,14 @@ Classes are fixed, because each one behaves differently. Types belong to the wor
 
 Events stand apart. They have a time and join the entries that take part. Relation types say which classes may stand on each side, and are also part of the world.
 
+## The relations map
+
+- Drag to the right to select what is fully inside the box, or to the left to select everything it touches. Shift adds to the selection.
+- Drag any selected entry to move them all. A group moves by its name and takes its members along.
+- Double-click an entry, or right-click it, to draw a relation to another one. Click an empty spot to find or create the other entry.
+- Click a line to change its class, type or direction, or to remove it.
+- Pan with the middle button, or hold Space and drag. Zoom with the wheel.
+
 ## Where worlds are kept
 
 Without any setup, worlds stay in the browser, separately for each address the app is opened from. Click the world's name to back one up to a file or open one.

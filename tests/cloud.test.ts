@@ -54,7 +54,7 @@ function client(user: string): SupabaseClient {
 beforeAll(async () => {
   db = new PGlite()
   await db.exec(SUPABASE)
-  await db.exec(readFileSync(new URL('../supabase/migrations/20261224060000_canon.sql', import.meta.url), 'utf8'))
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261224055725_canon.sql', import.meta.url), 'utf8'))
   await db.exec(`insert into auth.users values ('${ANN}'), ('${BO}')`)
 }, 60_000)
 

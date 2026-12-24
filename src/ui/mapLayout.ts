@@ -148,3 +148,43 @@ export function regionPath(label: Point, half: number, members: { at: Point; hub
     .map((ring) => `M${ring.map(([x, y]) => `${(left + x * CELL).toFixed(1)} ${(top + y * CELL).toFixed(1)}`).join('L')}Z`)
     .join('')
 }
+
+export interface Bounds {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+export const boundsBetween = (a: Point, b: Point): Bounds => ({
+  left: Math.min(a.x, b.x),
+  top: Math.min(a.y, b.y),
+  right: Math.max(a.x, b.x),
+  bottom: Math.max(a.y, b.y),
+})
+
+/** The room a node takes, without the name under it. */
+const boundsOf = (p: Point, node: MapNode): Bounds => {
+  const [w, h] = node.shape === 'region' ? [node.half, 13] : node.shape === 'diamond' ? [RADIUS * 1.25, RADIUS * 1.25] : [RADIUS, RADIUS]
+  return { left: p.x - w, top: p.y - h, right: p.x + w, bottom: p.y + h }
+}
+
+/**
+ * What a selection box picks, the way drawing programs do it. Dragged to the
+ * right it takes only what lies fully inside; dragged to the left it takes
+ * everything it touches. A group lies inside once its name and members do, and
+ * is touched at its name, so that members can be picked without their group.
+ */
+export function boxSelect(start: Point, end: Point, nodes: MapNode[], at: (id: string) => Point, memberships: Membership[]): string[] {
+  const box = boundsBetween(start, end)
+  const touches = (b: Bounds) => b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top
+  const holds = (b: Bounds) => b.left >= box.left && b.right <= box.right && b.top >= box.top && b.bottom <= box.bottom
+  const shown = new Map(nodes.map((n) => [n.id, n]))
+  return nodes
+    .filter((n) => {
+      if (end.x < start.x) return touches(boundsOf(at(n.id), n))
+      const all = [n.id, ...(n.shape === 'region' ? insideOf(n.id, memberships) : [])]
+      return all.every((id) => !shown.has(id) || holds(boundsOf(at(id), shown.get(id)!)))
+    })
+    .map((n) => n.id)
+}

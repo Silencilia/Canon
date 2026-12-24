@@ -9,13 +9,14 @@ import { useCanon } from './context'
 import { Icon } from './Icon'
 
 /** Finds an entry by any of its names, or makes a new one. */
-export function EntryPicker({ label, placeholder, classes, createIn = classes, exclude = [], onPick }: {
+export function EntryPicker({ label, placeholder, classes, createIn = classes, exclude = [], autoFocus, onPick }: {
   label: string
   placeholder: string
   classes: ClassId[]
   /** Classes offered for a new entry, when not every class that can be picked. */
   createIn?: ClassId[]
   exclude?: string[]
+  autoFocus?: boolean
   onPick(entry: Entry): void
 }) {
   const { store, world } = useCanon()
@@ -37,7 +38,7 @@ export function EntryPicker({ label, placeholder, classes, createIn = classes, e
     }
     return list
   }
-  return <Combobox label={label} placeholder={placeholder} options={options} />
+  return <Combobox label={label} placeholder={placeholder} autoFocus={autoFocus} options={options} />
 }
 
 /** An entry shown as a small button, with an optional way to remove it. */

@@ -76,6 +76,28 @@ export const relationLabel = (type: RelationType, fromFirst: boolean) => (fromFi
 
 export const relationType = (world: World, typeId: string) => world.relationTypes.find((t) => t.id === typeId)
 
+/** A relation type read from one of its two sides. */
+export interface Side {
+  type: RelationType
+  forward: boolean
+}
+
+/** Every way a relation can read. Types that read the same both ways count once. */
+export const sidesOf = (world: World): Side[] =>
+  world.relationTypes.flatMap((type) => [{ type, forward: true }, ...(isMutual(type) ? [] : [{ type, forward: false }])])
+
+export const reads = ({ type, forward }: Side) => relationLabel(type, forward)
+/** The classes that may stand on this side, or on the other one. */
+export const own = ({ type, forward }: Side) => (forward ? type.from : type.to)
+export const other = ({ type, forward }: Side) => (forward ? type.to : type.from)
+
+/** Lets a relation type link classes that it did not allow before. */
+export function widened({ type, forward }: Side, mine: ClassId[], theirs: ClassId[]): RelationType {
+  const from = [...new Set([...type.from, ...(forward ? mine : theirs)])]
+  const to = [...new Set([...type.to, ...(forward ? theirs : mine)])]
+  return { ...type, from, to }
+}
+
 /** Takes a relation type away. Its relations change to another type, or go with it. */
 export function withoutRelationType(world: World, id: string, moveTo?: string): World {
   return {

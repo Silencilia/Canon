@@ -10,11 +10,12 @@ export interface Option {
 interface Props {
   label: string
   placeholder: string
+  autoFocus?: boolean
   options(query: string): Option[]
 }
 
 /** A small search box with a list. Choosing an option clears the box. */
-export function Combobox({ label, placeholder, options }: Props) {
+export function Combobox({ label, placeholder, autoFocus, options }: Props) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(0)
@@ -35,6 +36,7 @@ export function Combobox({ label, placeholder, options }: Props) {
       <input
         ref={input}
         role="combobox"
+        autoFocus={autoFocus}
         aria-label={label}
         aria-expanded={shown.length > 0}
         aria-controls={listId}

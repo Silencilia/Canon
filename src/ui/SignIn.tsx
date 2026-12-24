@@ -21,6 +21,9 @@ export function signInFirst(root: Root, url: string, key: string, open: (reposit
   })
 }
 
+/** Where the link in the email leads. A page opened as a file has no address to return to. */
+const home = location.protocol === 'file:' ? undefined : location.origin
+
 function SignIn({ client }: { client: SupabaseClient }) {
   const [creating, setCreating] = useState(false)
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null)
@@ -31,7 +34,7 @@ function SignIn({ client }: { client: SupabaseClient }) {
     setBusy(true)
     setMessage(null)
     const { data, error } = creating
-      ? await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
+      ? await client.auth.signUp({ email, password, options: { emailRedirectTo: home } })
       : await client.auth.signInWithPassword({ email, password })
     setBusy(false)
     if (error) setMessage({ bad: true, text: error.message })

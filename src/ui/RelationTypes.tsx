@@ -5,7 +5,7 @@ import { useCanon } from './context'
 import { Icon } from './Icon'
 
 /** Names a new relation type without leaving the entry it is needed for. */
-export function NewRelationType({ words, from, onCreate, onCancel }: { words: string; from: ClassId; onCreate(type: RelationType): void; onCancel(): void }) {
+export function NewRelationType({ words, from, familyId, onCreate, onCancel }: { words: string; from: ClassId[]; familyId?: string; onCreate(type: RelationType): void; onCancel(): void }) {
   const { store, world } = useCanon()
   const families = world.relationFamilies
   return (
@@ -17,7 +17,7 @@ export function NewRelationType({ words, from, onCreate, onCancel }: { words: st
         const forward = String(data.get('forward')).trim()
         if (!forward) return
         const inverse = String(data.get('inverse')).trim() || forward
-        const type: RelationType = { id: crypto.randomUUID(), familyId: String(data.get('family')), forward, inverse, from: [from], to: ENTITY_CLASSES }
+        const type: RelationType = { id: crypto.randomUUID(), familyId: String(data.get('family')), forward, inverse, from, to: ENTITY_CLASSES }
         store.add('relationTypes', type)
         onCreate(type)
       }}
@@ -32,7 +32,7 @@ export function NewRelationType({ words, from, onCreate, onCancel }: { words: st
       </label>
       <label>
         Class
-        <select name="family" defaultValue={families.at(-1)!.id}>
+        <select name="family" defaultValue={familyId ?? families.at(-1)!.id}>
           {families.map((f) => (
             <option key={f.id} value={f.id}>{f.name}</option>
           ))}

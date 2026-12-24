@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatRange } from '../data/dates'
 import { eventsInvolving, holdsAt, momentText, relationsOf, scenesWith } from '../data/derive'
 import { mentionedIn } from '../data/links'
-import { isMutual, relationLabel, relationType, type RelationType } from '../data/relationKinds'
+import { other, own, reads, relationLabel, relationType, sidesOf, widened, type Side } from '../data/relationKinds'
 import { classOf, mainName, type Entry, type Relation } from '../data/types'
 import { Combobox, type Option } from './Combobox'
 import { useCanon } from './context'
@@ -62,17 +62,6 @@ export function Connections({ entry }: { entry: Entry }) {
   )
 }
 
-/** A relation type read from one of its two sides. */
-interface Side {
-  type: RelationType
-  forward: boolean
-}
-
-const reads = ({ type, forward }: Side) => relationLabel(type, forward)
-/** The classes that may stand on this side, or on the other one. */
-const own = ({ type, forward }: Side) => (forward ? type.from : type.to)
-const other = ({ type, forward }: Side) => (forward ? type.to : type.from)
-
 function Relations({ entry }: { entry: Entry }) {
   const { store, world, go, asOf } = useCanon()
   const [editing, setEditing] = useState<string | null>(null)
@@ -80,7 +69,7 @@ function Relations({ entry }: { entry: Entry }) {
   const [naming, setNaming] = useState<string | null>(null)
   const relations = relationsOf(world, entry.id)
   const classId = classOf(world, entry)!
-  const sides: Side[] = world.relationTypes.flatMap((type) => [{ type, forward: true }, ...(isMutual(type) ? [] : [{ type, forward: false }])])
+  const sides = sidesOf(world)
 
   const options = (query: string): Option[] => {
     const q = query.trim().toLowerCase()
@@ -106,7 +95,7 @@ function Relations({ entry }: { entry: Entry }) {
 
   const link = (target: Entry) => {
     const { type, forward } = draft!
-    if (!own(draft!).includes(classId)) store.patch('relationTypes', type.id, forward ? { from: [...type.from, classId] } : { to: [...type.to, classId] })
+    if (!own(draft!).includes(classId)) store.patch('relationTypes', type.id, widened(draft!, [classId], []))
     const [from, to] = forward ? [entry.id, target.id] : [target.id, entry.id]
     store.add('relations', { id: crypto.randomUUID(), from, to, typeId: type.id })
     setDraft(null)
@@ -144,7 +133,7 @@ function Relations({ entry }: { entry: Entry }) {
         {naming !== null ? (
           <NewRelationType
             words={naming}
-            from={classId}
+            from={[classId]}
             onCancel={() => setNaming(null)}
             onCreate={(type) => {
               setNaming(null)
@@ -182,7 +171,7 @@ function RelationForm({ relation, side, entry, linked, sides }: { relation: Rela
       {naming ? (
         <NewRelationType
           words=""
-          from={classOf(world, entry)!}
+          from={[classOf(world, entry)!]}
           onCancel={() => setNaming(false)}
           onCreate={(type) => {
             setNaming(false)
