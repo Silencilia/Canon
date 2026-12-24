@@ -8,6 +8,21 @@ import type { Chapter, Entry, Folder, Moment, Relation, Scene, World } from './t
 
 type Patch<T> = Partial<Omit<T, 'id'>>
 /** The parts of the world that are lists of things with an id. */
+/** The list with one item put before another, or at the end. */
+function moved<T extends { id: string }>(list: T[], id: string, beforeId?: string): T[] {
+  const rest = list.filter((x) => x.id !== id)
+  const at = rest.findIndex((x) => x.id === beforeId)
+  return rest.toSpliced(at < 0 ? rest.length : at, 0, list.find((x) => x.id === id)!)
+}
+
+/** A folder and every folder inside it, however deep. */
+export function foldersWithin(world: World, id: string): Set<string> {
+  const found = new Set([id])
+  // Also covers the folders that join the set while it is being walked.
+  for (const parent of found) for (const f of world.folders) if (f.parentId === parent) found.add(f.id)
+  return found
+}
+
 type ListKey = 'entries' | 'types' | 'folders' | 'calendars' | 'relationFamilies' | 'relationTypes' | 'relations' | 'storylines' | 'chapters' | 'scenes'
 type Item<K extends ListKey> = World[K][number]
 
@@ -145,6 +160,11 @@ export class CodexStore {
     return type
   }
 
+  /** Puts a type before another one, or at the end. */
+  placeType(id: string, beforeId?: string) {
+    if (id !== beforeId) this.change((w) => ({ ...w, types: moved(w.types, id, beforeId) }))
+  }
+
   /** Removes a type. Its entries and folders become the other type. */
   deleteType(type: EntryTypeDef, moveTo: string) {
     this.change((w) => {
@@ -159,6 +179,20 @@ export class CodexStore {
     const folder: Folder = { id: crypto.randomUUID(), typeId, name: 'New folder', ...(parentId && { parentId }) }
     this.add('folders', folder)
     return folder
+  }
+
+  /** Puts a folder, with all that is in it, in a type or another folder, before one of the folders there or at the end. */
+  placeFolder(id: string, typeId: string, parentId: string | undefined, beforeId?: string) {
+    if (id === beforeId) return
+    this.change((w) => {
+      const inside = foldersWithin(w, id)
+      // A folder can't be put inside itself.
+      if (parentId && inside.has(parentId)) return w
+      const from = w.folders.find((f) => f.id === id)!.typeId
+      const folders = w.folders.map((f) => (f.id === id ? { ...f, typeId, parentId } : inside.has(f.id) && f.typeId !== typeId ? { ...f, typeId } : f))
+      const entries = from === typeId ? w.entries : w.entries.map((e) => (e.folderId && inside.has(e.folderId) ? { ...e, typeId } : e))
+      return { ...w, folders: moved(folders, id, beforeId), entries }
+    })
   }
 
   /** Removes the folder only. What was inside moves up a level. */

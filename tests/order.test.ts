@@ -44,3 +44,28 @@ describe('the order of entries', () => {
     expect(list(store)).toBe('dacb')
   })
 })
+
+describe('the order of types and folders', () => {
+  const types = (s: CodexStore) => s.world.types.filter((t) => t.classId === 'character').map((t) => t.id).join()
+  it('moves a type among the others', () => {
+    const store = open()
+    store.placeType('monster', 'human')
+    expect(types(store)).toBe('monster,human,deity,other-character')
+    store.placeType('monster')
+    expect(types(store)).toBe('human,deity,other-character,monster')
+  })
+  it('moves a folder with everything in it, but never into itself', () => {
+    const store = open()
+    const outer = store.createFolder('human').id
+    const inner = store.createFolder('human', outer).id
+    store.updateEntry('a', { folderId: inner })
+    const before = store.world
+    store.placeFolder(outer, 'human', inner)
+    expect(store.world).toBe(before)
+    store.placeFolder(outer, 'monster', undefined)
+    expect(store.world.folders.filter((f) => f.typeId === 'monster').map((f) => f.id).sort()).toEqual([outer, inner].sort())
+    expect(store.get('a')).toMatchObject({ typeId: 'monster', folderId: inner })
+    store.placeFolder(inner, 'monster', undefined, outer)
+    expect(store.world.folders.filter((f) => f.typeId === 'monster' && !f.parentId).map((f) => f.id)).toEqual([inner, outer])
+  })
+})

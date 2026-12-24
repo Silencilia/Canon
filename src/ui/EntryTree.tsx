@@ -1,11 +1,14 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { CLASSES, type ClassId, type EntryTypeDef } from '../data/taxonomy'
 import { inListOrder, isNote, mainName, type Entry, type Folder } from '../data/types'
+import { foldersWithin } from '../data/store'
 import { fold } from '../linking/match'
 import { useCanon, usePreference } from './context'
 import { Icon } from './Icon'
 
 const DRAG = 'application/x-canon-entry'
+
+type Dragged = { kind: 'entry'; item: Entry } | { kind: 'folder'; item: Folder } | { kind: 'type'; item: EntryTypeDef }
 
 /** Entries by class and type, with folders inside the types. Everything folds. */
 export function EntryTree({ currentId, classes }: { currentId?: string; classes: ClassId[] }) {
@@ -15,9 +18,9 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
   const [renaming, setRenaming] = useState<string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
-  /** The entry that a dropped one would go before or after. */
+  /** The entry, folder or type that a dropped one would go before or after. */
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null)
-  const [dragging, setDragging] = useState<Entry | null>(null)
+  const [dragging, setDragging] = useState<Dragged | null>(null)
 
   const q = fold(filter.trim())
   const types = world.types.filter((t) => classes.includes(t.classId))
@@ -46,28 +49,98 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
     setRenaming(store.createType(classId, 'New type').id)
   }
 
-  /** Dropping an entry on a type or a folder moves it there. Entries never become events, or events entries. */
-  const dropTarget = (typeId: string, folderId?: string) => {
-    const key = folderId ?? typeId
+  const endDrag = () => {
+    setDropOn(null)
+    setDropAt(null)
+    setDragging(null)
+  }
+  const startDrag = (what: Dragged) => (e: DragEvent) => {
+    e.dataTransfer.setData(DRAG, what.item.id)
+    e.dataTransfer.effectAllowed = 'move'
+    setDragging(what)
+  }
+  const foldersIn = (typeId: string, parentId?: string) => world.folders.filter((f) => f.typeId === typeId && f.parentId === parentId)
+  const typesIn = (classId: ClassId) => world.types.filter((t) => t.classId === classId)
+  /** What to put something before, so that it lands after `next`. */
+  const following = <T extends { id: string }>(list: T[], id: string, next: string) => {
+    const rest = list.filter((x) => x.id !== id)
+    return rest[rest.findIndex((x) => x.id === next) + 1]?.id
+  }
+  const placeFolder = (id: string, next: Folder, after: boolean) =>
+    store.placeFolder(id, next.typeId, next.parentId, after ? following(foldersIn(next.typeId, next.parentId), id, next.id) : next.id)
+  const placeType = (id: string, next: EntryTypeDef, after: boolean) => store.placeType(id, after ? following(typesIn(next.classId), id, next.id) : next.id)
+
+  /**
+   * What happens to the thing being dragged over a type or folder: an entry or a
+   * folder goes into it, a folder can also go beside another one, and a type goes
+   * beside the other types of its class.
+   */
+  const dropTarget = (type: EntryTypeDef, folder?: Folder) => {
+    const key = folder?.id ?? type.id
+    const plan = (e: DragEvent): 'into' | 'before' | 'after' | null => {
+      if (!dragging) return null
+      if (dragging.kind === 'type') {
+        if (folder || dragging.item.classId !== type.classId || dragging.item.id === type.id) return null
+        const box = e.currentTarget.getBoundingClientRect()
+        return e.clientY > box.top + box.height / 2 ? 'after' : 'before'
+      }
+      if (dragging.kind === 'folder' && folder) {
+        if (foldersWithin(world, dragging.item.id).has(folder.id)) return null
+        const head = e.currentTarget.querySelector('.folder-head')!.getBoundingClientRect()
+        if (e.clientY < head.top + head.height * 0.3) return 'before'
+        if (e.clientY < head.bottom && e.clientY > head.top + head.height * 0.7) return 'after'
+      }
+      return 'into'
+    }
     return {
       'data-drop': dropOn === key || undefined,
+      'data-drop-at': dropAt?.id === key ? (dropAt.after ? 'after' : 'before') : undefined,
       onDragOver: (e: DragEvent) => {
-        if (!dragging) return
-        e.preventDefault()
+        // Types are only placed among types, so one dragged over a folder is over the type around it.
+        if (!dragging || (dragging.kind === 'type' && folder)) return
         e.stopPropagation()
-        setDropOn(key)
+        const how = plan(e)
+        if (how) e.preventDefault()
+        setDropOn(how === 'into' ? key : null)
+        const after = how === 'after'
+        if (how !== 'before' && !after) setDropAt(null)
+        else if (dropAt?.id !== key || dropAt.after !== after) setDropAt({ id: key, after })
       },
-      onDragLeave: () => setDropOn((k) => (k === key ? null : k)),
+      onDragLeave: (e: DragEvent) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+        setDropOn((k) => (k === key ? null : k))
+        setDropAt((d) => (d?.id === key ? null : d))
+      },
       onDrop: (e: DragEvent) => {
-        if (!dragging) return
+        if (!dragging || (dragging.kind === 'type' && folder)) return
         e.preventDefault()
         e.stopPropagation()
-        if (dragging.typeId !== typeId || dragging.folderId !== folderId) store.updateEntry(dragging.id, { typeId, folderId, order: undefined })
-        setDropOn(null)
-        setDragging(null)
+        const how = plan(e)
+        if (dragging.kind === 'type') {
+          if (how) placeType(dragging.item.id, type, how === 'after')
+        } else if (dragging.kind === 'folder') {
+          const { id, typeId, parentId } = dragging.item
+          if (folder && (how === 'before' || how === 'after')) placeFolder(id, folder, how === 'after')
+          else if (how && (typeId !== type.id || parentId !== folder?.id)) store.placeFolder(id, type.id, folder?.id)
+        } else if (dragging.item.typeId !== type.id || dragging.item.folderId !== folder?.id) {
+          store.updateEntry(dragging.item.id, { typeId: type.id, folderId: folder?.id, order: undefined })
+        }
+        endDrag()
       },
     }
   }
+  /** Makes the heading of a type or folder movable, by dragging it or with Alt and the arrow keys. */
+  const movable = (what: Dragged, move: (step: number) => void) => ({
+    draggable: !q && renaming !== what.item.id,
+    onDragStart: startDrag(what),
+    onDragEnd: endDrag,
+    onKeyDown: (e: KeyboardEvent) => {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      if (!step || !e.altKey || q || renaming) return
+      e.preventDefault()
+      move(step)
+    },
+  })
 
   // Only part of a list shows during a search, so entries can't be placed in it then.
   const canPlace = (entry: Entry) => !q && !isNote(entry)
@@ -79,23 +152,22 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
   const rowTarget = (entry: Entry) => ({
     'data-drop-at': dropAt?.id === entry.id ? (dropAt.after ? 'after' : 'before') : undefined,
     onDragOver: (e: DragEvent) => {
-      if (!dragging || !canPlace(entry)) return
+      if (dragging?.kind !== 'entry' || !canPlace(entry)) return
       e.preventDefault()
       e.stopPropagation()
       const box = e.currentTarget.getBoundingClientRect()
       const after = e.clientY > box.top + box.height / 2
       setDropOn(null)
-      if (entry.id === dragging.id) setDropAt(null)
+      if (entry.id === dragging.item.id) setDropAt(null)
       else if (dropAt?.id !== entry.id || dropAt.after !== after) setDropAt({ id: entry.id, after })
     },
     onDragLeave: () => setDropAt((d) => (d?.id === entry.id ? null : d)),
     onDrop: (e: DragEvent) => {
-      if (!dragging || !canPlace(entry)) return
+      if (dragging?.kind !== 'entry' || !canPlace(entry)) return
       e.preventDefault()
       e.stopPropagation()
-      if (dropAt && entry.id !== dragging.id) place(dragging.id, entry, dropAt.after)
-      setDropAt(null)
-      setDragging(null)
+      if (dropAt && entry.id !== dragging.item.id) place(dragging.item.id, entry, dropAt.after)
+      endDrag()
     },
   })
 
@@ -105,16 +177,8 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       className="item"
       aria-current={entry.id === currentId || undefined}
       draggable={!isNote(entry)}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG, entry.id)
-        e.dataTransfer.effectAllowed = 'move'
-        setDragging(entry)
-      }}
-      onDragEnd={() => {
-        setDragging(null)
-        setDropOn(null)
-        setDropAt(null)
-      }}
+      onDragStart={startDrag({ kind: 'entry', item: entry })}
+      onDragEnd={endDrag}
       {...rowTarget(entry)}
       onKeyDown={(e) => {
         const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -175,8 +239,15 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
     const count = countIn(folder)
     if (q && !count) return null
     return (
-      <div key={folder.id} className="folder" {...dropTarget(type.id, folder.id)}>
-        <div className="folder-head">
+      <div key={folder.id} className="folder" {...dropTarget(type, folder)}>
+        <div
+          className="folder-head"
+          {...movable({ kind: 'folder', item: folder }, (step) => {
+            const list = foldersIn(folder.typeId, folder.parentId)
+            const next = list[list.indexOf(folder) + step]
+            if (next) placeFolder(folder.id, next, step > 0)
+          })}
+        >
           {head(folder.id, folder.name, count, (name) => store.patch('folders', folder.id, { name }))}
           <span className="tools">
             {tool('plus', `New entry in ${folder.name}`, () => newEntry(type, folder.id))}
@@ -190,7 +261,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
           <div className="children">
             {world.folders.filter((f) => f.parentId === folder.id).map((f) => folderNode(f, type))}
             {visible.filter((e) => e.folderId === folder.id).map(row)}
-            {!count && <p className="quiet">Drag entries here.</p>}
+            {!count && !world.folders.some((f) => f.parentId === folder.id) && <p className="quiet">Drag entries here.</p>}
           </div>
         )}
       </div>
@@ -207,8 +278,15 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       else store.deleteType(type, siblings[0].id)
     }
     return (
-      <div key={type.id} className="entry-type" data-type-id={type.id} {...dropTarget(type.id)}>
-        <div className="folder-head">
+      <div key={type.id} className="entry-type" data-type-id={type.id} {...dropTarget(type)}>
+        <div
+          className="folder-head"
+          {...movable({ kind: 'type', item: type }, (step) => {
+            const list = typesIn(type.classId)
+            const next = list[list.indexOf(type) + step]
+            if (next) placeType(type.id, next, step > 0)
+          })}
+        >
           {head(type.id, type.name, entries.length, (name) => store.patch('types', type.id, { name }))}
           <span className="tools">
             {tool('plus', `New ${type.name}`, () => newEntry(type))}

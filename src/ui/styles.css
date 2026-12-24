@@ -107,8 +107,8 @@ h3 { display: flex; justify-content: space-between; align-items: baseline; font-
 .tools button { display: grid; border: 0; padding: 4px 3px; color: var(--quiet); }
 .tools button:hover { color: var(--accent); }
 [data-drop] { background: var(--accent-soft); }
-.tree .item[data-drop-at='before'] { box-shadow: inset 0 2px var(--accent); }
-.tree .item[data-drop-at='after'] { box-shadow: inset 0 -2px var(--accent); }
+.tree [data-drop-at='before'] { box-shadow: inset 0 2px var(--accent); }
+.tree [data-drop-at='after'] { box-shadow: inset 0 -2px var(--accent); }
 @media (hover: none) { .tools, .name button, .relation-line > .text, .image-actions { opacity: 1; } }
 
 /* Entry page */

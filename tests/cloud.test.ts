@@ -93,6 +93,8 @@ describe('the database', () => {
     const folder = store.createFolder(type.id)
     store.createEntry('Nix', type.id, { folderId: folder.id })
     store.moveScene('sc-bell', 'ch-1', 'sc-dark')
+    store.placeType(type.id, 'deity')
+    store.placeFolder(folder.id, 'deity', undefined)
     store.placeEntry('tobin', store.world.entries.find((e) => e.id === 'mara')!.typeId, undefined, 'mara')
     store.change((w) => ({ ...w, name: '海岸' }))
     await store.flush()
