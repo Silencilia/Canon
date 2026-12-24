@@ -9,6 +9,7 @@
   --quiet: light-dark(#667378, #94a1a6);
   --accent: light-dark(#28606b, #8fc3cd);
   --accent-soft: light-dark(#e8f1f2, #21353a);
+  --event: light-dark(#b0483f, #e08d84);
   --bad: light-dark(#a1423a, #e59a92);
   --warn-soft: light-dark(#f9efe4, #372c1f);
   --shadow: 0 8px 30px rgb(20 40 45 / 0.12);
@@ -283,27 +284,95 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .events .lane-label { align-items: flex-start; padding-top: 12px; font-weight: 500; }
 .track { flex: 1; position: relative; overflow: hidden; }
 .events { border-bottom: 1px solid var(--line); }
-.event { position: absolute; display: flex; align-items: center; gap: 5px; height: 24px; white-space: nowrap; transition: opacity 0.15s; }
-.event > button:first-child { position: relative; display: flex; align-items: center; gap: 7px; border: 0; padding: 0; height: 24px; background: var(--bg); }
-.mark { flex: none; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: light-dark(#b0483f, #e08d84); }
-.mark.vague { background: var(--bg); border: 1.5px solid light-dark(#b0483f, #e08d84); }
-.event[data-wide] > button:first-child { background: none; }
-.event[data-wide] .mark { position: absolute; left: 0; bottom: 0; height: 2px; margin: 0; transform: none; }
-.event > button[aria-pressed='true'] { color: var(--accent); font-weight: 500; }
+.event { position: absolute; inset: 0 0 auto; height: 24px; pointer-events: none; transition: opacity 0.15s; }
+.event > * { pointer-events: auto; }
+.event-label { position: absolute; display: flex; align-items: center; gap: 5px; height: 24px; white-space: nowrap; }
+.event-label > button:first-child { border: 0; border-radius: 0; padding: 0 4px; line-height: 20px; }
+.event-label[data-covers] > button { background: var(--bg); }
+.event-label > button[aria-pressed='true'] { color: var(--event); font-weight: 600; }
+/* A dot for a moment, two with a line between for something lasting. */
+.event-mark { --mark: var(--type, var(--event)); position: absolute; z-index: 1; top: 50%; translate: 0 -50%; display: flex; align-items: center; height: 14px; padding: 0 3px; border: 0; }
+.event-mark b { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark); border: 1.5px solid var(--mark); }
+.event-mark b[data-rough] { background: var(--bg); }
+.event-mark i { flex: 1; min-width: 0; height: 2px; background: var(--mark); }
+.event-mark:hover b, .event-mark:focus-visible b { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mark) 25%, transparent); }
+.event-mark[aria-pressed='true'] { --mark: var(--event); z-index: 2; }
+.event-mark[aria-pressed='true'] b { box-shadow: 0 0 0 3px color-mix(in srgb, var(--event) 25%, transparent); }
+.event-mark[aria-pressed='true'] i { height: 3px; }
+.event-mark[data-vertical] { top: auto; left: 50%; translate: -50%; flex-direction: column; width: 14px; height: auto; padding: 3px 0; }
+.event-mark[data-vertical] i { width: 2px; height: auto; }
+.event-mark[data-vertical][aria-pressed='true'] i { width: 3px; }
+/* When a moment may have happened, for a date known only to its year or century. */
+.maybe { position: absolute; top: 50%; translate: 0 -50%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--type, var(--event)) 20%, transparent); }
+.band { position: absolute; z-index: 0; background: color-mix(in srgb, var(--event) 11%, transparent); pointer-events: none; }
+.band.here { background: color-mix(in srgb, var(--event) 20%, transparent); }
+.lanes .band.here { top: 0; bottom: 0; }
 .scene-badge { border-color: var(--line); background: var(--accent-soft); color: var(--accent); font-size: 11px; line-height: 16px; padding: 0 6px; }
 .life { height: 26px; }
-.lane-class { position: relative; z-index: 2; width: 190px; padding: 10px 0 2px 20px; border-right: 1px solid var(--line); background: var(--bg); font-size: 12px; color: var(--quiet); }
+.life .lane-label { background: var(--bg); }
+.lane-class { position: relative; z-index: 2; width: 190px; height: 30px; padding: 10px 0 0 20px; border-right: 1px solid var(--line); background: var(--bg); font-size: 12px; color: var(--quiet); }
 .life[data-selected] .lane-label { color: var(--accent); font-weight: 500; }
 .life-line { position: absolute; top: 12.5px; height: 1px; background: var(--type); opacity: 0.6; }
 .life[data-selected] .life-line { height: 2px; opacity: 1; }
 .life-line.open-start, .life-line.open-end { background: none; border-top: 1px dashed var(--type); }
 .life-line.open-end:not(.open-start) { border-top-style: solid; }
-.life-event { position: absolute; top: 9px; width: 8px; height: 8px; margin-left: -4px; padding: 0; border: 1.5px solid var(--type); border-radius: 50%; background: var(--bg); }
-.life-event:hover { background: var(--type); }
+.life-line[data-vertical] { top: auto; left: calc(50% - 0.5px); width: 1px; height: auto; }
+.life-line[data-vertical].open-start, .life-line[data-vertical].open-end { border-top: 0; border-left: 1px dashed var(--type); }
+.life-line[data-vertical].open-end:not(.open-start) { border-left-style: solid; }
+[data-selected] > .life-line[data-vertical] { width: 2px; opacity: 1; }
 .dim { opacity: 0.28; }
 .dim:hover { opacity: 0.8; }
 .as-of { position: absolute; top: 0; bottom: 0; z-index: 5; border-left: 1px solid var(--accent); pointer-events: none; }
 .as-of span { position: sticky; top: 5px; display: block; margin-left: -1px; padding: 1px 7px; background: var(--accent); color: var(--bg); font-size: 11.5px; border-radius: 0 4px 4px 0; white-space: nowrap; }
+.switch { display: flex; }
+.switch button { border-radius: 0; }
+.switch button:first-child { border-radius: 6px 0 0 6px; }
+.switch button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.switch button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+.no-events { flex: 1; padding: 40px 20px; }
+.chronicle { flex: 1; min-height: 0; overflow: auto; position: relative; scroll-padding: 90px 0 60px; }
+.follow { position: sticky; top: 0; z-index: 6; display: flex; align-items: stretch; min-height: 44px; padding: 0 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.follow .combobox { flex: 1; align-self: center; min-width: 150px; margin-left: calc(var(--dates) + var(--spine)); }
+.follow > span { flex: none; width: 76px; padding: 5px 3px; display: grid; justify-items: center; align-content: center; }
+.follow .name { max-width: 70px; padding: 0; border: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; line-height: 1.25; color: var(--type); }
+.follow > span[data-selected] .name { font-weight: 600; }
+.follow .text { font-size: 11px; color: var(--quiet); }
+.chronicle-page { position: relative; margin: 0 20px; padding: 6px 0 130px; min-width: calc(var(--dates) + var(--spine) + var(--lives) + 220px); }
+.chronicle-page h2 { position: sticky; top: 45px; z-index: 5; width: calc(var(--dates) + var(--spine) - 8px); padding: 9px 0 5px; background: var(--bg); font: 400 16px/1.3 var(--book); color: var(--quiet); }
+.chronicle-page .since { display: flex; align-items: center; margin-left: calc(var(--dates) + var(--spine)); font-size: 12px; color: var(--quiet); }
+.moment { display: flex; position: relative; z-index: 2; min-height: 40px; padding-right: calc(var(--lives) + 14px); pointer-events: none; }
+.moment > * { pointer-events: auto; }
+.moment.aside { opacity: 0.5; }
+.moment .dates { flex: none; display: flex; align-items: flex-start; width: var(--dates); margin-right: var(--spine); padding: 10px 0 0; border: 0; text-align: left; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.moment .dates span { width: 116px; padding-right: 8px; color: var(--quiet); }
+.moment .dates span[data-own] { color: var(--text); }
+.moment .dates small { display: block; }
+.moment .dates:hover span { color: var(--accent); }
+.moment .card { flex: 1; min-width: 0; max-width: 640px; display: flex; gap: 14px; padding: 8px 14px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.moment .card:hover { border-color: var(--line-strong); }
+.moment[data-selected] .card { border-color: var(--event); }
+.moment .card img { flex: none; width: 92px; height: 92px; object-fit: cover; border-radius: 5px; }
+.moment .card > div { min-width: 0; }
+.moment .name { border: 0; padding: 0; margin-right: 9px; text-align: left; font: 400 16.5px/1.4 var(--book); }
+.moment .scene-badge { margin-left: 7px; }
+.moment .card p { margin-top: 2px; }
+.moment .chips { margin-top: 7px; }
+.overlay { position: absolute; inset: 0; z-index: 1; }
+.overlay .band { border-radius: 3px; }
+.spine { position: absolute; top: 0; width: 16px; }
+.column { position: absolute; top: 0; bottom: 0; width: 76px; }
+.column .band.here { left: 0; right: 0; }
+.as-of-line { position: absolute; left: var(--dates); right: 0; border-top: 1px solid var(--accent); pointer-events: none; }
+.as-of-line span { position: absolute; right: 0; bottom: 0; padding: 0 7px; background: var(--accent); color: var(--bg); font-size: 11.5px; border-radius: 4px 4px 0 0; }
+/* The small timeline under an entry. */
+.timeline-preview { margin: 0 0 30px; }
+.entry-timeline { position: relative; padding-bottom: 20px; cursor: default; }
+.entry-timeline .row-line { display: flex; height: 24px; align-items: center; }
+.entry-timeline .row-line > button { width: 96px; flex: none; padding: 0 8px 0 0; border: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 12.5px; color: var(--type); }
+.entry-timeline .track { height: 24px; overflow: visible; }
+.entry-timeline .life-line { top: 11.5px; }
+.entry-timeline .ticks { position: absolute; inset: 0 0 0 auto; }
+.entry-timeline .ticks span { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); display: flex; align-items: flex-end; padding-left: 4px; font-size: 11px; line-height: 16px; color: var(--quiet); white-space: nowrap; }
 .timeline-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding: 9px 20px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .undated { font-size: 12.5px; padding: 1px 8px; border-style: dashed; }
 

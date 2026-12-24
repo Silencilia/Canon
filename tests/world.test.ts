@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertDate, dependents, epochs, formatAxisYear, formatDate, parseDate, toAxis, withoutCalendar, type Calendar } from '../src/data/dates'
+import { dateAt, ticksBetween, convertDate, dependents, epochs, formatAxis, formatDate, parseDate, toAxis, withoutCalendar, type Calendar } from '../src/data/dates'
 import { castOf, continuityIssues, datedEvents, holdsAt, sceneRange, scenesInOrder, timeJump } from '../src/data/derive'
 import { migrate } from '../src/data/migrate'
 import { sampleWorld } from '../src/data/sample'
@@ -37,14 +37,47 @@ describe('dates', () => {
   it('refuses what it cannot read', () => {
     for (const t of ['', 'soon', '0', '1577-13', 'year of the wolf']) expect(read(t)).toBeNull()
   })
+  it('reads days and named months', () => {
+    expect(read('1577-03-14')).toBe('1577-03-14 RK')
+    expect(read('1577/3/14')).toBe('1577-03-14 RK')
+    expect(read('14 March 1577')).toBe('1577-03-14 RK')
+    expect(read('Mar 3rd, 16 LY')).toBe('16-03-03 LY')
+    expect(read('灯历十六年三月十四日')).toBe('16-03-14 LY')
+    expect(read('1577年3月14日')).toBe('1577-03-14 RK')
+    expect(read('c. 5-03-14 before RK')).toBe('c. 5-03-14 before RK')
+    for (const t of ['1577-02-30', '1577-03-00', '31 April 1577', '1577-3-14-2']) expect(read(t)).toBeNull()
+  })
+  it('puts every day in its own place, and finds it again', () => {
+    for (const t of ['1577-01-01', '1577-02-28', '1577-12-31', '1-01-01', '3-07-09 before RK']) {
+      const date = parseDate(t, cals)!
+      const { from, to } = toAxis(date, cals)
+      expect(formatDate(dateAt(from, 'kings', cals, 'day'), cals)).toBe(formatDate(date, cals))
+      expect(formatDate(dateAt((from + to) / 2, 'kings', cals, 'day'), cals)).toBe(formatDate(date, cals))
+      expect(to - from).toBeCloseTo(1 / 365, 9)
+    }
+    expect(toAxis(parseDate('1577-12-31', cals)!, cals).to).toBeCloseTo(1578, 9)
+  })
+  it('names a point on the axis by what begins there', () => {
+    const at = (t: string) => toAxis(parseDate(t, cals)!, cals).from
+    expect(formatAxis(at('1000'), cals, 'kings')).toBe('1000 RK')
+    expect(formatAxis(at('1000-04'), cals, 'kings')).toBe('1000-04 RK')
+    expect(formatAxis(at('1000-04-02'), cals, 'kings')).toBe('1000-04-02 RK')
+  })
+  it('marks round years, months and days', () => {
+    const ticks = (from: number, to: number, gap: number) => ticksBetween(from, to, gap, cals, 'kings').map((t) => t.text)
+    expect(ticks(-15, 25, 9)).toEqual(['10 before RK', '1 RK', '10 RK', '20 RK'])
+    expect(ticks(100, 103, 1)).toEqual(['100 RK', '101 RK', '102 RK', '103 RK'])
+    expect(ticks(100, 100.99, 0.2)).toEqual(['100 RK', '100-04', '100-07', '100-10'])
+    expect(ticks(100, 100.1, 9 / 365)).toEqual(['100-01-01', '100-01-11', '100-01-21', '100-02-01'])
+  })
   it('puts both calendars on one axis', () => {
     const axis = (t: string) => toAxis(parseDate(t, cals)!, cals)
     expect(axis('1 LY')).toEqual(axis('413 RK'))
     expect(axis('1 RK').from - axis('1 before RK').from).toBe(1)
     expect(axis('5th century')).toEqual({ from: 401, to: 501 })
     expect(axis('2nd century before RK')).toEqual({ from: -199, to: -99 })
-    expect(formatAxisYear(axis('16 LY').from, cals)).toBe('16 LY')
-    expect(formatAxisYear(axis('3 before RK').from, cals)).toBe('3 before RK')
+    expect(formatAxis(axis('16 LY').from, cals)).toBe('16 LY')
+    expect(formatAxis(axis('3 before RK').from, cals)).toBe('3 before RK')
   })
 })
 
@@ -65,12 +98,24 @@ describe('calendars', () => {
     const moon = [cal('a'), cal('m', { anchor: { calendarId: 'a', year: 1, own: 1 }, yearLength: 0.5, months: 6 })]
     expect(toAxis(parseDate('21 M', moon)!, moon)).toEqual({ from: 11, to: 11.5 })
     expect(parseDate('3-07 M', moon)).toBeNull()
-    expect(formatAxisYear(11, moon, 'm')).toBe('21 M')
+    expect(formatAxis(11, moon, 'm')).toBe('21 M')
   })
   it('converts a date without moving it', () => {
     const d = convertDate(parseDate('16 LY', cals)!, 'kings', cals)
     expect(formatDate(d, cals)).toBe('428 RK')
     expect(toAxis(d, cals)).toEqual(toAxis(parseDate('16 LY', cals)!, cals))
+  })
+  it('has months of any length and name', () => {
+    const own = [cal('a', { months: 3, monthDays: [10, 20, 50], monthNames: ['Thaw', 'High Sun', '霜月'] })]
+    expect(toAxis(parseDate('2-2-1 A', own)!, own).from).toBeCloseTo(2 + 10 / 80, 9)
+    for (const t of ['7 High Sun 12', 'High Sun 7, 12', '12-2-7']) expect(formatDate(parseDate(t, own)!, own)).toBe('7 High Sun 12 A')
+    expect(formatDate(parseDate('50 霜月 12', own)!, own)).toBe('50 霜月 12 A')
+    expect(parseDate('11 Thaw 12', own)).toBeNull()
+    // A date stays readable when its month is shortened later.
+    expect(toAxis({ calendarId: 'a', year: 1, month: 5, day: 90, precision: 'day' }, own).to).toBeCloseTo(2, 9)
+  })
+  it('converts a day to the same day', () => {
+    expect(formatDate(convertDate(parseDate('16-03-14 LY', cals)!, 'kings', cals), cals)).toBe('428-03-14 RK')
   })
   it('keeps the others in place when one is removed', () => {
     const gap = (list: Calendar[], x: string, y: string) => epochs(list).get(x)! - epochs(list).get(y)!

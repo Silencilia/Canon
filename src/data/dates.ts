@@ -15,16 +15,21 @@ export interface Calendar {
   yearLength: number
   /** Months in a year. */
   months: number
+  /** Days in each month. Without it, twelve months have the usual lengths and any others 30 days. */
+  monthDays?: number[]
+  /** Without them, months are written as numbers. */
+  monthNames?: string[]
   note?: string
 }
 
-export type Precision = 'month' | 'year' | 'decade' | 'century'
+export type Precision = 'day' | 'month' | 'year' | 'decade' | 'century'
 
 export interface WorldDate {
   calendarId: string
   /** First year of the period. Negative years come before year 1. There is no year 0. */
   year: number
   month?: number
+  day?: number
   precision: Precision
   approximate?: boolean
 }
@@ -35,7 +40,7 @@ export interface AxisRange {
   to: number
 }
 
-const YEARS: Record<Exclude<Precision, 'month'>, number> = { year: 1, decade: 10, century: 100 }
+const YEARS: Record<Exclude<Precision, 'day' | 'month'>, number> = { year: 1, decade: 10, century: 100 }
 
 /** Years since the start of year 1. There is no year 0, so -1 is the year just before. */
 const elapsed = (year: number) => (year > 0 ? year - 1 : year)
@@ -63,13 +68,28 @@ export function epochs(calendars: Calendar[]): Map<string, number> {
 
 const pick = (calendars: Calendar[], id: string) => calendars.find((c) => c.id === id) ?? calendars[0]
 
+const USUAL = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+/** The length of each month, in days. Every year of a calendar is alike, so there are no leap days. */
+export function daysOf(cal: Calendar): number[] {
+  if (cal.monthDays?.length === cal.months) return cal.monthDays
+  return cal.months === 12 ? USUAL : new Array<number>(cal.months).fill(30)
+}
+
+const total = (days: number[]) => days.reduce((a, b) => a + b, 0)
+/** How far into its year a day begins, from 0 to 1. Months and days count from 1. */
+const throughYear = (days: number[], month: number, day = 1) => (total(days.slice(0, month - 1)) + day - 1) / total(days)
+
 export function toAxis(date: WorldDate, calendars: Calendar[]): AxisRange {
   const cal = pick(calendars, date.calendarId)
   const start = epochs(calendars).get(cal.id)! + elapsed(date.year) * cal.yearLength
-  if (date.precision === 'month') {
-    const month = cal.yearLength / cal.months
-    const from = start + ((date.month ?? 1) - 1) * month
-    return { from, to: from + month }
+  if (date.precision === 'month' || date.precision === 'day') {
+    // A month or day can go missing when its calendar is changed later.
+    const days = daysOf(cal)
+    const month = Math.min(date.month ?? 1, days.length)
+    const day = Math.min(date.day ?? 1, days[month - 1])
+    const from = start + throughYear(days, month, day) * cal.yearLength
+    return { from, to: from + ((date.precision === 'day' ? 1 : days[month - 1]) / total(days)) * cal.yearLength }
   }
   return { from: start, to: start + YEARS[date.precision] * cal.yearLength }
 }
@@ -96,13 +116,28 @@ export function dependents(id: string, calendars: Calendar[]): Set<string> {
   return found
 }
 
-/** The same date in another calendar. A decade or century rarely lines up, so it becomes an approximate year. */
+/** The day, month or year of a calendar that is running at a point on the axis. */
+export function dateAt(axis: number, calendarId: string, calendars: Calendar[], precision: 'day' | 'month' | 'year'): WorldDate {
+  const cal = pick(calendars, calendarId)
+  const date: WorldDate = { calendarId: cal.id, year: yearAt(axis, cal.id, calendars), precision }
+  if (precision === 'year') return date
+  const days = daysOf(cal)
+  const years = (axis - epochs(calendars).get(cal.id)!) / cal.yearLength + 1e-9
+  let day = Math.floor((years - Math.floor(years)) * total(days) + 1e-5)
+  let month = 0
+  while (month < days.length - 1 && day >= days[month]) day -= days[month++]
+  return { ...date, month: month + 1, ...(precision === 'day' && { day: day + 1 }) }
+}
+
+/** The same date in another calendar. One that does not line up exactly becomes approximate. */
 export function convertDate(date: WorldDate, to: string, calendars: Calendar[]): WorldDate {
   if (date.calendarId === to) return date
   const { from } = toAxis(date, calendars)
-  const year = yearAt(from, to, calendars)
   const vague = date.precision === 'decade' || date.precision === 'century'
-  return { calendarId: to, year, precision: 'year', ...((vague || date.approximate) && { approximate: true }) }
+  const precision = date.precision === 'day' || date.precision === 'month' ? date.precision : 'year'
+  const found = dateAt(from, to, calendars, precision)
+  const moved = precision === 'month' && Math.abs(toAxis(found, calendars).from - from) > 1e-4
+  return { ...found, ...((vague || moved || date.approximate) && { approximate: true }) }
 }
 
 /** Takes a calendar away and lines the others up with its replacement, so that nothing moves in time. */
@@ -126,6 +161,19 @@ function ordinal(n: number): string {
   return `${n}${tail}`
 }
 
+const two = (n: number) => String(n).padStart(2, '0')
+
+/** "1577-03-14", or "14 Frostmonth 1577" in a calendar that names its months. */
+function dayAndMonth(date: WorldDate, cal: Calendar): string | null {
+  if (date.precision !== 'day' && date.precision !== 'month') return null
+  const y = Math.abs(date.year)
+  const month = date.month ?? 1
+  const day = date.precision === 'day' ? (date.day ?? 1) : null
+  const name = cal.monthNames?.[month - 1]
+  if (name) return `${day === null ? '' : `${day} `}${name} ${y}`
+  return `${y}-${two(month)}${day === null ? '' : `-${two(day)}`}`
+}
+
 export function formatDate(date: WorldDate, calendars: Calendar[]): string {
   const cal = pick(calendars, date.calendarId)
   const before = date.year < 0
@@ -133,7 +181,7 @@ export function formatDate(date: WorldDate, calendars: Calendar[]): string {
   let text: string
   if (date.precision === 'century') text = `${ordinal(before ? Math.ceil(y / 100) : Math.floor((y - 1) / 100) + 1)} century`
   else if (date.precision === 'decade') text = `${y}s`
-  else text = date.precision === 'month' ? `${y}-${String(date.month).padStart(2, '0')}` : `${y}`
+  else text = dayAndMonth(date, cal) ?? `${y}`
   return `${date.approximate ? 'c. ' : ''}${text} ${before ? 'before ' : ''}${cal.abbr}`
 }
 
@@ -151,17 +199,59 @@ export function calendarAt(axis: number, calendars: Calendar[], calendarId?: str
   return calendars.find((c) => c.id === calendarId) ?? byStart.filter((c) => start.get(c.id)! <= axis + 1e-9).at(-1) ?? byStart[0]
 }
 
-/** The month running at a point on the axis. */
-export function monthAt(axis: number, calendars: Calendar[], calendarId?: string): number {
+/** A point on the axis in words, as a day, month or year depending on which of them begins there. */
+export function formatAxis(axis: number, calendars: Calendar[], calendarId?: string): string {
   const cal = calendarAt(axis, calendars, calendarId)
-  const years = (axis - epochs(calendars).get(cal.id)!) / cal.yearLength + 1e-9
-  return Math.floor((years - Math.floor(years)) * cal.months) + 1
+  const begins = (precision: 'month' | 'year') => {
+    const date = dateAt(axis, cal.id, calendars, precision)
+    return Math.abs(toAxis(date, calendars).from - axis) < 1e-5 ? date : null
+  }
+  return formatDate(begins('year') ?? begins('month') ?? dateAt(axis, cal.id, calendars, 'day'), calendars)
 }
 
-export function formatAxisYear(axis: number, calendars: Calendar[], calendarId?: string): string {
-  const cal = calendarAt(axis, calendars, calendarId)
-  const n = yearAt(axis, cal.id, calendars)
-  return n > 0 ? `${n} ${cal.abbr}` : `${-n} before ${cal.abbr}`
+export interface Tick {
+  at: number
+  text: string
+}
+
+/** Marks for a time axis at round years, months or days, at least `gap` apart. */
+export function ticksBetween(from: number, to: number, gap: number, calendars: Calendar[], calendarId?: string): Tick[] {
+  const cal = calendarAt((from + to) / 2, calendars, calendarId)
+  const ticks: Tick[] = []
+  const add = (date: WorldDate) => {
+    const { from: at } = toAxis(date, calendars)
+    if (at >= from && at <= to) ticks.push({ at, text: date.precision === 'year' ? formatDate(date, calendars) : dayAndMonth(date, cal)! })
+  }
+  const first = elapsed(yearAt(from, cal.id, calendars))
+  const last = elapsed(yearAt(to, cal.id, calendars))
+  const days = daysOf(cal)
+  const month = cal.yearLength / cal.months
+  const day = cal.yearLength / total(days)
+  if (gap > month * Math.ceil(cal.months / 2)) {
+    let step = 1
+    for (const next of [1, 2, 5]) if (step * cal.yearLength < gap) step = next
+    for (let scale = 10; step * cal.yearLength < gap; scale *= 10) for (const next of [1, 2, 5]) if (step * cal.yearLength < gap) step = next * scale
+    // Round years are 10, 20 and so on, not 1 and 11.
+    for (let year = Math.floor((first + 1) / step) * step; year <= last + 1; year += step) {
+      // There is no year 0, so year 1 stands in for it among the round years.
+      if (year || step > 1) add({ calendarId: cal.id, year: year || 1, precision: 'year' })
+    }
+    return ticks
+  }
+  const monthStep = [1, 2, 3, 4, 6].find((n) => cal.months % n === 0 && n * month >= gap) ?? Math.ceil(cal.months / 2)
+  const dayStep = [1, 2, 5, 10].find((n) => n * day >= gap)
+  for (let y = first; y <= last; y++) {
+    const year = yearAfter(y)
+    for (let m = 1; m <= cal.months; m++) {
+      const start = toAxis({ calendarId: cal.id, year, month: m, precision: 'month' }, calendars)
+      if (start.to < from || start.from > to) continue
+      if (dayStep) {
+        // The last mark of a month keeps its distance from the first of the next one.
+        for (let d = 1; d === 1 || d <= days[m - 1] + 1 - dayStep; d += dayStep) add({ calendarId: cal.id, year, month: m, day: d, precision: 'day' })
+      } else if ((m - 1) % monthStep === 0) add(m === 1 ? { calendarId: cal.id, year, precision: 'year' } : { calendarId: cal.id, year, month: m, precision: 'month' })
+    }
+  }
+  return ticks
 }
 
 const HAN: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
@@ -183,11 +273,13 @@ function hanToDigits(text: string): string {
   })
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * Reads dates as people write them: "1577", "c. 1570s RK", "5th century", "16 LY",
- * "1577-03", "2nd century before RK", "王历1577年", "灯历十六年".
+ * "1577-03-14", "14 March 1577", "2nd century before RK", "王历1577年3月14日", "灯历十六年".
  */
 export function parseDate(input: string, calendars: Calendar[]): WorldDate | null {
   let text = hanToDigits(input.trim()).toLowerCase()
@@ -223,10 +315,22 @@ export function parseDate(input: string, calendars: Calendar[]): WorldDate | nul
   }
   m = /^(\d{1,5}) ?(?:s|年代)$/.exec(text)
   if (m && +m[1] > 0) return { ...base, precision: 'decade', year: before ? -m[1] : +m[1] }
-  m = /^(\d{1,5}) ?(?:[-/年] ?(\d{1,2}) ?月?|年)?$/.exec(text)
-  if (!m || +m[1] === 0) return null
-  const year = before ? -m[1] : +m[1]
-  if (!m[2]) return { ...base, precision: 'year', year }
-  const month = +m[2]
-  return month >= 1 && month <= pick(calendars, calendarId).months ? { ...base, precision: 'month', year, month } : null
+  const cal = pick(calendars, calendarId)
+  const full = (year: number, month: number, day?: number): WorldDate | null => {
+    const days = daysOf(cal)
+    if (year < 1 || month < 1 || month > days.length || (day !== undefined && (day < 1 || day > days[month - 1]))) return null
+    return { ...base, precision: day === undefined ? 'month' : 'day', year: before ? -year : year, month, ...(day !== undefined && { day }) }
+  }
+  m = /^(\d{1,5}) ?(?:[-/.] ?(\d{1,2})(?: ?[-/.] ?(\d{1,2}))?|年 ?(\d{1,2}) ?月(?: ?(\d{1,2}) ?[日号]?)?)$/.exec(text)
+  if (m) return full(+m[1], +(m[2] ?? m[4]), m[3] || m[5] ? +(m[3] ?? m[5]) : undefined)
+  // A named month: "14 March 1577", "March 14, 1577", "March 1577".
+  const names = cal.monthNames?.length ? cal.monthNames : cal.months === 12 ? MONTHS : []
+  const named = names.map((name, i) => ({ name: name.trim().toLowerCase(), month: i + 1 })).filter((x) => x.name).sort((a, b) => b.name.length - a.name.length)
+  for (const { name, month } of named) {
+    const short = names === MONTHS ? `(?:${name}|${name.slice(0, 3)}\\.?)` : escape(name)
+    const found = new RegExp(`^(?:(\\d{1,2})(?:st|nd|rd|th)? (?:of )?)?${short}(?: (\\d{1,2})(?:st|nd|rd|th)?(?=[ ,]))?,? (\\d{1,5})$`).exec(text)
+    if (found) return full(+found[3], month, found[1] || found[2] ? +(found[1] ?? found[2]) : undefined)
+  }
+  m = /^(\d{1,5}) ?年?$/.exec(text)
+  return m && +m[1] > 0 ? { ...base, precision: 'year', year: before ? -m[1] : +m[1] } : null
 }

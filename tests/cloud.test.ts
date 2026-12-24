@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cloudRepository } from '../src/data/cloud'
 import { changesBetween } from '../src/data/rows'
@@ -54,7 +54,8 @@ function client(user: string): SupabaseClient {
 beforeAll(async () => {
   db = new PGlite()
   await db.exec(SUPABASE)
-  await db.exec(readFileSync(new URL('../supabase/migrations/20261224055725_canon.sql', import.meta.url), 'utf8'))
+  const migrations = new URL('../supabase/migrations/', import.meta.url)
+  for (const file of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(file, migrations), 'utf8'))
   await db.exec(`insert into auth.users values ('${ANN}'), ('${BO}')`)
 }, 60_000)
 
@@ -66,7 +67,9 @@ beforeEach(() => {
 
 describe('the database', () => {
   it('gives back exactly the world that was saved', async () => {
-    const world = { ...sampleWorld(), positions: { mara: { x: 1.5, y: -2 } } }
+    const sample = sampleWorld()
+    const months = { months: 2, monthDays: [30, 31], monthNames: ['Thaw', '霜月'] }
+    const world = { ...sample, positions: { mara: { x: 1.5, y: -2 } }, calendars: sample.calendars.map((c, i) => (i ? { ...c, ...months } : c)) }
     await cloudRepository(client(ANN), ANN).save(world)
     expect(await cloudRepository(client(ANN), ANN).load(world.id)).toEqual(world)
   })

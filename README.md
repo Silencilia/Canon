@@ -27,6 +27,13 @@ Classes are fixed, because each one behaves differently. Types belong to the wor
 
 Events stand apart. They have a time and join the entries that take part. Relation types say which classes may stand on each side, and are also part of the world.
 
+## The timeline
+
+- **Read** runs from top to bottom, with a card for each event and lines for the entries you follow. **Compare** runs from left to right, with a line for every life, and zooms from centuries to single days.
+- An event is one dot when it is a moment, and two dots with a line between when it lasts. A hollow dot is only roughly dated.
+- Selecting an event draws a band across everyone involved, as long as the event itself.
+- Dates can be a day, month, year, decade or century: `1577-03-14`, `14 March 1577`, `1570s`, `王历1577年3月14日`. Each calendar sets how long its months are and what they are called.
+
 ## The relations map
 
 - Drag to the right to select what is fully inside the box, or to the left to select everything it touches. Shift adds to the selection.

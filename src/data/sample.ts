@@ -66,10 +66,10 @@ export function sampleWorld(): World {
     event('flood', 'disaster', 'The Great Flood', ['Great Flood', '大洪水'], kings(412), ['queen', 'varn', 'ellory'], 'The sea takes the old city in one night.'),
     event('first-light', 'founding', 'The lighting of the First Lantern', ['初灯之夜'], kings(413), ['sefa', 'lantern', 'order'], 'The water stops at the edge of the light.'),
     event('charter', 'founding', 'The Ellory Charter', ['Ellory Charter', '埃洛里宪章'], lamps(20), ['league', 'varn', 'ellory'], 'The merchant houses buy the city from its king.'),
-    event('schism', 'conflict', 'The Keepers’ Quarrel', ['Keepers’ Quarrel', '守灯人之争'], lamps(50, { precision: 'decade' }), ['order', 'ilse'], 'The Order argues over what the lamps are for. Those who lose leave.'),
+    event('schism', 'conflict', 'The Keepers’ Quarrel', ['Keepers’ Quarrel', '守灯人之争'], lamps(52), ['order', 'ilse'], 'The Order argues over what the lamps are for. Those who lose leave.', lamps(58)),
     event('bell', 'discovery', 'Mara finds the bell', ['钟声'], lamps(81), ['mara', 'compass', 'reef'], 'She brings up a compass, and something answers.'),
-    event('theft', 'conflict', 'Theft of the First Lantern', ['初代灯失窃案'], lamps(83), ['lantern', 'mara', 'ilse', 'tobin', 'order'], 'It is gone for one night. The harbour rises by a hand.'),
-    event('blackout', 'conflict', 'The Night Without Lamps', ['无灯之夜'], lamps(84), ['mara', 'holt', 'watch', 'order', 'saltmaw'], 'Every lamp in the harbour goes out at once.'),
+    event('theft', 'conflict', 'Theft of the First Lantern', ['初代灯失窃案'], lamps(83, { month: 9, precision: 'month' }), ['lantern', 'mara', 'ilse', 'tobin', 'order'], 'It is gone for one night. The harbour rises by a hand.'),
+    event('blackout', 'conflict', 'The Night Without Lamps', ['无灯之夜'], lamps(84, { month: 11, day: 2, precision: 'day' }), ['mara', 'holt', 'watch', 'order', 'saltmaw'], 'Every lamp in the harbour goes out at once.'),
     event('waking', 'disaster', 'The waking', ['女王苏醒'], undefined, ['queen', 'mara'], 'Not dated yet, because it has not been decided.'),
   ]
 

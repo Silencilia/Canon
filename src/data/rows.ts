@@ -26,8 +26,8 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
   calendars: {
     name: 'calendars',
     sorted: true,
-    toRow: ({ yearLength, anchor = null, note = null, ...c }) => ({ ...c, anchor, note, year_length: yearLength }),
-    toItem: (r) => ({ id: r.id, name: r.name, abbr: r.abbr, aliases: r.aliases, yearLength: r.year_length, months: r.months, ...some({ anchor: r.anchor, note: r.note }) }),
+    toRow: ({ yearLength, monthDays = null, monthNames = null, anchor = null, note = null, ...c }) => ({ ...c, anchor, note, year_length: yearLength, month_days: monthDays, month_names: monthNames }),
+    toItem: (r) => ({ id: r.id, name: r.name, abbr: r.abbr, aliases: r.aliases, yearLength: r.year_length, months: r.months, ...some({ monthDays: r.month_days, monthNames: r.month_names, anchor: r.anchor, note: r.note }) }),
   },
   types: {
     name: 'entry_types',

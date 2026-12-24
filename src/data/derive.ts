@@ -24,13 +24,40 @@ export function eventRange(event: Entry, world: World): AxisRange | null {
   return event.end ? { from: start.from, to: Math.max(start.to, toAxis(event.end, world.calendars).to) } : start
 }
 
-export function datedEvents(world: World): { event: Entry; range: AxisRange }[] {
+/** How closely a date is known. */
+export interface Known {
+  /** The length of time it covers. */
+  within: number
+  approximate: boolean
+  /** Known to the day, which is as close as dates go. */
+  exact: boolean
+}
+
+/** How an event is drawn: a moment is one dot, and something lasting is two with a line between. */
+export interface EventTime {
+  event: Entry
+  /** From its start to its end. For a moment, the whole time in which it may have happened. */
+  range: AxisRange
+  lasting: boolean
+  start: Known
+  end: Known
+}
+
+export function eventTime(event: Entry, world: World): EventTime | null {
+  const range = eventRange(event, world)
+  if (!range) return null
+  const known = (date: WorldDate): Known => {
+    const { from, to } = toAxis(date, world.calendars)
+    return { within: to - from, approximate: !!date.approximate || date.precision === 'decade' || date.precision === 'century', exact: date.precision === 'day' && !date.approximate }
+  }
+  const lasting = !!event.end && range.to > toAxis(event.start!, world.calendars).to
+  return { event, range, lasting, start: known(event.start!), end: known((lasting && event.end) || event.start!) }
+}
+
+export function datedEvents(world: World): EventTime[] {
   return world.entries
     .filter((e) => classOf(world, e) === 'event')
-    .flatMap((event) => {
-      const range = eventRange(event, world)
-      return range ? [{ event, range }] : []
-    })
+    .flatMap((event) => eventTime(event, world) ?? [])
     .sort((a, b) => a.range.from - b.range.from || a.range.to - b.range.to)
 }
 

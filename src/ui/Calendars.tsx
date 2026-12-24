@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dependents, epochs, formatAxisYear, type Calendar } from '../data/dates'
+import { daysOf, dependents, epochs, yearAt, type Calendar } from '../data/dates'
 import { useCanon } from './context'
 
 /** The world's calendars and how they line up with each other. */
@@ -66,7 +66,15 @@ function CalendarCard({ calendar: c }: { calendar: Calendar }) {
       </label>
       <label>
         Months
-        <NumberBox label={`Months in a year of ${c.name}`} value={c.months} min={1} onChange={(months) => patch({ months })} />
+        <NumberBox label={`Months in a year of ${c.name}`} value={c.months} min={1} onChange={(months) => patch({ months, monthDays: c.monthDays && Array.from({ length: months }, (_, i) => c.monthDays![i] ?? c.monthDays!.at(-1)!) })} />
+      </label>
+      <label>
+        Days in each
+        <MonthDays calendar={c} onChange={(monthDays) => patch({ monthDays })} />
+      </label>
+      <label>
+        Month names
+        <TextList value={c.monthNames ?? []} label={`Names of the months of ${c.name}`} onChange={(names) => patch({ monthNames: names.length ? names : undefined })} />
       </label>
       {base ? (
         <>
@@ -77,9 +85,7 @@ function CalendarCard({ calendar: c }: { calendar: Calendar }) {
             <select aria-label={`Calendar that ${c.name} is linked to`} value={base.id} onChange={(e) => {
               // Moving the link to another calendar keeps this one where it is in time.
               const to = e.target.value
-              const start = epochs(calendars).get(c.id)!
-              const year = Number.parseInt(formatAxisYear(start, calendars, to))
-              patch({ anchor: { calendarId: to, own: 1, year: start < epochs(calendars).get(to)! ? -year : year } })
+              patch({ anchor: { calendarId: to, own: 1, year: yearAt(epochs(calendars).get(c.id)!, to, calendars) } })
             }}>
               {bases.map((x) => (
                 <option key={x.id} value={x.id}>{x.name}</option>
@@ -141,6 +147,34 @@ function NumberBox({ label, value, min, whole = true, onChange }: { label: strin
       }}
       onBlur={() => setDraft(null)}
     />
+  )
+}
+
+/** One number when every month is alike, or one for each month. */
+function MonthDays({ calendar, onChange }: { calendar: Calendar; onChange(days: number[]): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const days = daysOf(calendar)
+  const read = (text: string) => {
+    const list = text.split(/[,，\s]+/).filter(Boolean).map(Number)
+    if (!list.length || list.some((n) => !Number.isInteger(n) || n < 1)) return null
+    return list.length === 1 ? days.map(() => list[0]) : list.length === calendar.months ? list : null
+  }
+  const wrong = draft !== null && !read(draft)
+  return (
+    <>
+      <input
+        aria-label={`Days in each month of ${calendar.name}`}
+        aria-invalid={wrong || undefined}
+        value={draft ?? (new Set(days).size === 1 ? days[0] : days.join(', '))}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          const next = read(e.target.value)
+          if (next) onChange(next)
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      {wrong && <small className="error">Write one number for every month, or {calendar.months} numbers with commas between.</small>}
+    </>
   )
 }
 

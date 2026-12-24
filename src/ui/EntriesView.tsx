@@ -7,6 +7,7 @@ import { LinkedEditor } from '../editor/EntryEditor'
 import { Connections } from './Connections'
 import { useCanon, usePreference } from './context'
 import { EntryFacts } from './EntryFacts'
+import { EntryTimeline } from './EntryTimeline'
 import { EntryImage } from './EntryImage'
 import { EntryTree } from './EntryTree'
 import { Icon } from './Icon'
@@ -150,6 +151,7 @@ function EntryPage({ entry }: { entry: Entry }) {
           onChange={(e) => store.updateEntry(entry.id, { summary: e.target.value })}
         />
         <Text entry={entry} placeholder="Write about this entry. Stored names link as you type." />
+        <EntryTimeline entry={entry} />
         <button
           className="text danger"
           onClick={() => {

@@ -7,22 +7,23 @@ import { classOf, mainName, type Entry, type Relation } from '../data/types'
 import { Combobox, type Option } from './Combobox'
 import { useCanon } from './context'
 import { EntryChip, EntryPicker, MomentField } from './pickers'
+import { EntryTimeline } from './EntryTimeline'
 import { NewRelationType } from './RelationTypes'
 
 /** What the other three systems know about an entry. */
 export function Connections({ entry }: { entry: Entry }) {
-  const { store, world, go } = useCanon()
+  const { store, world, place, go } = useCanon()
   const events = eventsInvolving(world, entry.id)
   const scenes = scenesWith(world, entry.id)
   const mentions = mentionedIn(world, entry.id)
   const event = classOf(world, entry) === 'event'
   return (
     <div className="connections">
+      {place.view === 'relations' && <EntryTimeline entry={entry} />}
       {!event && <Relations entry={entry} />}
       {!event && <section>
         <h3>
           Events
-          {events.length > 0 && <button className="text" onClick={() => go({ view: 'timeline', entryId: entry.id })}>See on timeline</button>}
         </h3>
         {events.map((e) => (
           <button key={e.id} className="row" data-entry-id={e.id} onClick={() => go({ entryId: e.id })}>

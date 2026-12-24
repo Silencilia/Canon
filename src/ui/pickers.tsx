@@ -99,7 +99,7 @@ export function DateField({ label, value, placeholder = 'Not set', onChange }: {
           }
         }}
       />
-      {error && <small className="error">Canon can’t read that date. Try 1577, 1570s, 5th century, {`16 ${world.calendars.at(-1)!.abbr}`} or 1577年.</small>}
+      {error && <small className="error">Canon can’t read that date. Try 1577-03-14, 1577-03, 1577, 1570s, 5th century, {`16 ${world.calendars.at(-1)!.abbr}`} or 1577年3月14日. The day has to exist in that calendar.</small>}
     </span>
   )
 }

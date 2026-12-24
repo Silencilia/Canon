@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatAxisYear } from '../data/dates'
+import { formatAxis } from '../data/dates'
 import { datedEvents, existsAt, holdsAt } from '../data/derive'
 import { isMutual, reads, relationType, type Side } from '../data/relationKinds'
 import type { ClassId } from '../data/taxonomy'
@@ -578,7 +578,7 @@ function TimeBar({ asOf, setAsOf }: { asOf: number | null; setAsOf(axis: number 
         onChange={(e) => setAsOf(events[+e.target.value].range.from)}
       />
       <output>
-        {asOf === null ? 'Showing every relation, past and present' : `${formatAxisYear(asOf, world.calendars)}${event ? `, after ${mainName(event)}` : ''}`}
+        {asOf === null ? 'Showing every relation, past and present' : `${formatAxis(asOf, world.calendars)}${event ? `, after ${mainName(event)}` : ''}`}
       </output>
     </footer>
   )

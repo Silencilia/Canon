@@ -14,9 +14,9 @@ export function EntryFacts({ entry }: { entry: Entry }) {
   return (
     <>
       <span className="label">{from}</span>
-      <DateField label={from} value={entry.start} onChange={(start) => store.updateEntry(entry.id, { start })} />
+      <DateField label={from} value={entry.start} placeholder={event ? 'Year, month or day' : 'Not set'} onChange={(start) => store.updateEntry(entry.id, { start })} />
       <span className="label">{to}</span>
-      <DateField label={to} value={entry.end} placeholder={event ? 'Same time' : 'Not set'} onChange={(end) => store.updateEntry(entry.id, { end })} />
+      <DateField label={to} value={entry.end} placeholder={event ? 'Empty for a single moment' : 'Not set'} onChange={(end) => store.updateEntry(entry.id, { end })} />
       {event && (
         <>
           <span className="label">Involved</span>
