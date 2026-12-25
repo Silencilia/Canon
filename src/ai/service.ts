@@ -27,7 +27,8 @@ export interface AiService {
   use(provider: ProviderId, model: string): Promise<SavedKey[]>
   remove(provider: ProviderId): Promise<SavedKey[]>
   models(provider: ProviderId): Promise<string[]>
-  complete(system: string, prompt: string): Promise<string>
+  /** Translates the numbered segments of a prompt, and answers with exactly that many. */
+  translate(system: string, prompt: string, count: number): Promise<string[]>
 }
 
 const problem = (code: unknown): string => {
@@ -40,6 +41,9 @@ const problem = (code: unknown): string => {
     case 'rate_limited': return t('The provider says you have reached a limit, or are out of credit. Check your account with them, or try again later.')
     case 'refused': return t('The model declined to translate this text.')
     case 'cut_off': return t('The model stopped before it was done. Try again, or choose another model in Settings.')
+    case 'no_format': return t('This model cannot answer in the form Canon needs. Choose another one in Settings.')
+    case 'bad_format': return t('The model gave a broken answer, so nothing was changed. Try again, or choose another model in Settings.')
+    case 'busy': return t('The provider is overloaded. Try again in a moment, or choose another model in Settings.')
     case 'timeout': return t('The model took too long. Try again, or choose a faster model in Settings.')
     case 'too_long': return t('This text is too long to send.')
     case 'provider_failed': return t('The provider could not answer. Try again in a moment.')
@@ -61,6 +65,6 @@ export function cloudAi(client: SupabaseClient): AiService {
     use: (provider, model) => keys({ action: 'use', provider, model }),
     remove: (provider) => keys({ action: 'remove', provider }),
     models: async (provider) => (await call<{ models: string[] }>({ action: 'models', provider })).models,
-    complete: async (system, prompt) => (await call<{ text: string }>({ action: 'complete', system, prompt })).text,
+    translate: async (system, prompt, count) => (await call<{ segments: string[] }>({ action: 'translate', system, prompt, count })).segments,
   }
 }
