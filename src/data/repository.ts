@@ -1,6 +1,6 @@
 import type { AiService } from '../ai/service'
 import { migrate } from './migrate'
-import { storedSample } from './sample'
+import { sampleWorld } from './sample'
 import type { World } from './types'
 
 export interface WorldInfo {
@@ -101,7 +101,7 @@ export function localRepository(): Repository {
       const saved = (open && (await read(open))) || (await read(OLD_RECORD))
       if (saved) return keep(migrate(saved))
       const prototype = localStorage.getItem(PROTOTYPE_KEY)
-      return keep(prototype ? migrate(JSON.parse(prototype)) : await storedSample(putImage))
+      return keep(prototype ? migrate(JSON.parse(prototype)) : sampleWorld())
     },
     async save(world) {
       const same = kept !== null && sameWorld(kept, world)

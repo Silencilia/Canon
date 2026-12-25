@@ -89,4 +89,4 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
 - `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book on the sign-in page.
 
-`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts` and its pictures in `sampleArt`. A test checks that it uses every type and field. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.
+`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts`. A test checks that it uses every type, and every field but the picture. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.

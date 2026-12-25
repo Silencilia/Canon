@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { checked } from './check'
 import { migrate } from './migrate'
-import { storedSample } from './sample'
+import { sampleWorld } from './sample'
 import type { CodexStore } from './store'
 import type { World } from './types'
 
@@ -67,7 +67,7 @@ export async function importWorld(store: CodexStore, file: Blob): Promise<Import
   return { dropped, missingImages }
 }
 
-export const addSample = async (store: CodexStore) => addBeside(store, await storedSample(store.repository.putImage))
+export const addSample = (store: CodexStore) => addBeside(store, sampleWorld())
 
 /** Saves and opens a new world. If its name is taken it gets a number, so the two can be told apart. */
 async function addBeside(store: CodexStore, world: World) {

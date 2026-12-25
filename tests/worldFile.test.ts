@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Repository } from '../src/data/repository'
-import { sampleWorld, storedSample } from '../src/data/sample'
+import { sampleWorld } from '../src/data/sample'
 import { CodexStore } from '../src/data/store'
 import type { World } from '../src/data/types'
 import { addSample, exportWorld, importWorld } from '../src/data/worldFile'
@@ -18,7 +18,9 @@ beforeAll(() => {
   })
 })
 
-/** A place to keep worlds, in memory. */
+const PICTURED = ['ona', 'shelf', 'patience']
+
+/** A place to keep worlds, in memory. It opens with the sample, given a few pictures, unless told otherwise. */
 async function open(first?: World) {
   const worlds = new Map<string, World>()
   const images = new Map<string, Blob>()
@@ -28,7 +30,8 @@ async function open(first?: World) {
     getImage: async (id: string) => images.get(id),
     putImage: async (id: string, image: Blob) => void images.set(id, image),
   } as unknown as Repository
-  const store = new CodexStore(repository, first ?? (await storedSample(repository.putImage)))
+  const store = new CodexStore(repository, first ?? sampleWorld())
+  if (!first) for (const id of PICTURED) store.updateEntry(id, { imageId: await store.addImage(new Blob([id], { type: 'image/png' })) })
   await store.flush()
   return { store, worlds, images }
 }
@@ -46,8 +49,7 @@ describe('a world as a file', () => {
     const { world } = theirs.store
     expect(world.name).toBe('The Long Thaw')
     expect(withoutIds(world)).toEqual(withoutIds(mine.store.world))
-    const picture = (at: typeof mine) => at.images.get(at.store.get('ona')!.imageId ?? at.store.get('shelf')!.imageId!)!.text()
-    expect(await picture(theirs)).toBe(await picture(mine))
+    for (const id of PICTURED) expect(await theirs.images.get(theirs.store.get(id)!.imageId!)!.text()).toBe(id)
     expect([...theirs.worlds.keys()]).toContain('theirs')
   })
   it('never replaces a world or a picture that is already here', async () => {
