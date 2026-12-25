@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { dateAt, ticksBetween, convertDate, dependents, epochs, formatAxis, formatDate, parseDate, toAxis, withoutCalendar, type Calendar } from '../src/data/dates'
 import { castOf, continuityIssues, datedEvents, holdsAt, sceneRange, scenesInOrder, timeJump } from '../src/data/derive'
 import { migrate } from '../src/data/migrate'
-import { sampleWorld } from '../src/data/sample'
+import { lanternCoast } from './lanternCoast'
 import type { Repository } from '../src/data/repository'
 import { CodexStore } from '../src/data/store'
 import { classOf, isNote } from '../src/data/types'
 import { insideOf, layOut, RADIUS, boxPath, regionPath, type MapNode, type Point } from '../src/ui/mapLayout'
 
-const world = sampleWorld()
+const world = lanternCoast()
 const cals = world.calendars
 const read = (t: string) => {
   const d = parseDate(t, cals)
@@ -214,7 +214,7 @@ describe('migrate', () => {
 })
 
 describe('removing types', () => {
-  const store = () => new CodexStore({ save: async () => {} } as unknown as Repository, sampleWorld())
+  const store = () => new CodexStore({ save: async () => {} } as unknown as Repository, lanternCoast())
   it('moves entries and folders to another type', () => {
     const s = store()
     s.deleteType(s.world.types.find((t) => t.id === 'human')!, 'deity')

@@ -282,10 +282,11 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .worlds .close { position: absolute; top: 14px; right: 14px; display: grid; border: 0; padding: 4px; color: var(--quiet); }
 .worlds label { color: var(--quiet); font-size: 12.5px; }
 .worlds .peek-title { color: var(--text); }
-.worlds .actions { display: flex; gap: 8px; margin: 12px 0 24px; }
+.worlds .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 24px; }
+.worlds .actions:has(+ .about) { margin: 2px 0 8px; }
+.worlds .about { font-size: 12.5px; }
 .other-world { display: flex; align-items: baseline; gap: 12px; }
 .other-world:last-of-type { margin-bottom: 14px; }
-.worlds h3 + button { margin-top: 2px; }
 
 /* Relation types */
 .relation-types { width: 340px; }

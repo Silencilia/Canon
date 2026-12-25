@@ -117,7 +117,7 @@ function Provider({ ai }: { ai: AiService }) {
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <p className="quiet">
-        {t('Your key is encrypted in your own database and is never kept in this browser or in a backup. It is only sent to the provider it belongs to. Translating sends the text, and the names and summaries of the entries it mentions, to that provider.')}
+        {t('Your key is encrypted in your own database and is never kept in this browser or in an exported world. It is only sent to the provider it belongs to. Translating sends the text, and the names and summaries of the entries it mentions, to that provider.')}
       </p>
     </>
   )

@@ -82,19 +82,22 @@ function Rail() {
     </button>
   )
   return (
-    <nav className="rail" aria-label={t('Systems')}>
-      <strong className="wordmark">
-        <BookMark width={38} />
-        {t('Canon')}
-      </strong>
-      {VIEWS.filter((v) => v !== 'settings').map(tab)}
-      <span className="spacer" />
-      {tab('settings')}
-      <button className="minor" title={t('Rename, switch, add and back up worlds')} onClick={() => setWorlds(true)}>
-        <span className="world-name">{world.name || t('Untitled world')}</span>
-      </button>
+    <>
+      <nav className="rail" aria-label={t('Systems')}>
+        <strong className="wordmark">
+          <BookMark width={38} />
+          {t('Canon')}
+        </strong>
+        {VIEWS.filter((v) => v !== 'settings').map(tab)}
+        <span className="spacer" />
+        {tab('settings')}
+        <button className="minor" title={t('Rename, switch, add, export and import worlds')} onClick={() => setWorlds(true)}>
+          <span className="world-name">{world.name || t('Untitled world')}</span>
+        </button>
+      </nav>
+      {/* Outside the bar, whose buttons have a look of their own. */}
       {worlds && <Worlds onClose={() => setWorlds(false)} />}
-    </nav>
+    </>
   )
 }
 

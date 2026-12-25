@@ -4,7 +4,7 @@ import { cloudAi } from '../ai/service'
 import { migrate } from './migrate'
 import type { Repository } from './repository'
 import { changesBetween, worldFromRows } from './rows'
-import { sampleWorld } from './sample'
+import { storedSample } from './sample'
 import type { World } from './types'
 
 /** The shape of the data this version reads and writes. The database refuses any other, so an old copy cannot damage a world. */
@@ -86,6 +86,10 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
   }
 
   const imagePath = (id: string) => `${userId}/${id}`
+  const putImage = async (id: string, image: Blob) => {
+    const { error } = await client.storage.from('images').upload(imagePath(id), image, { contentType: image.type, upsert: true })
+    fail(error)
+  }
   return {
     ai: cloudAi(client),
     worlds,
@@ -102,7 +106,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
       const open = all.find((w) => w.id === localStorage.getItem(OPEN_KEY)) ?? all[0]
       const world = open && (await fetchWorld(open.id))
       if (world) return world
-      const first = sampleWorld()
+      const first = await storedSample(putImage)
       await save(first)
       return first
     },
@@ -120,9 +124,6 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
       const { data } = await client.storage.from('images').download(imagePath(id))
       return data ?? undefined
     },
-    async putImage(id, image) {
-      const { error } = await client.storage.from('images').upload(imagePath(id), image, { contentType: image.type, upsert: true })
-      fail(error)
-    },
+    putImage,
   }
 }

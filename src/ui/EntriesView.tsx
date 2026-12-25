@@ -77,7 +77,7 @@ function Note({ entry }: { entry: Entry }) {
     <article className="note">
       <WritingBar target={{ key: 'entries', id: entry.id }} />
       <h1 className="title"><Name of={entry} /></h1>
-      <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write anything. Type a stored name, such as Mara or 玛拉, and press Tab to link it. Type @ to search every entry.')} />
+      <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write anything. Type a stored name, such as Ona or 欧娜, and press Tab to link it. Type @ to search every entry.')} />
     </article>
   )
 }

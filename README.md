@@ -53,7 +53,7 @@ Events stand apart. They have a time and join the entries that take part. Relati
 
 ## Where worlds are kept
 
-Without any setup, worlds stay in the browser, separately for each address the app is opened from. Click the world's name to back one up to a file or open one.
+Without any setup, worlds stay in the browser, separately for each address the app is opened from.
 
 To keep them in Supabase:
 
@@ -62,6 +62,12 @@ To keep them in Supabase:
 3. Copy `.env.example` to `.env.local` and fill in the project's address and publishable key. On Vercel, set the same two variables.
 
 The app then asks for a sign-in, and each account sees only its own worlds.
+
+### Moving a world
+
+Click the world's name, then **Export**, for one JSON file with the whole world and its pictures. **Import a file** adds the world in it beside the others, with a new id, and never replaces one. Files from earlier versions of Canon can be imported too.
+
+The file is a world as `src/data/types.ts` describes it, plus `images`, which holds each picture as a data URL under its id. It may be written by hand or by another program. Only `version` and `entries` are required, missing lists get their usual contents, and references that lead nowhere are left out and counted.
 
 ### AI keys
 
@@ -72,6 +78,7 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/taxonomy.ts` holds the classes and what each can do, and `types.ts` everything a world contains.
 - `src/data/derive.ts` works out what the systems tell each other. None of that is stored.
 - `src/data/dates.ts` reads, compares and converts dates between the world's own calendars.
+- `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
 - `src/ai` prepares a text for translation and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
@@ -80,4 +87,4 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
 - `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book inside the app.
 
-`src/data/sample.ts` is a made-up world. Files in `private` are never committed.
+`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts` and its pictures in `sampleArt`. A test checks that it uses every type and field. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.
