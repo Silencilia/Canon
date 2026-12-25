@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { sampleWorld } from '../src/data/sample'
+import { lanternCoast } from './lanternCoast'
 import { CodexStore } from '../src/data/store'
 import type { Repository } from '../src/data/repository'
 import { newTexts } from '../src/data/text'
 import { inListOrder } from '../src/data/types'
 
-const open = () => new CodexStore({ save: async () => {} } as unknown as Repository, { ...sampleWorld(), entries: ['d', 'b', 'a', 'c'].map((id) => ({ id, typeId: 'human', texts: newTexts('en', id), aliases: [] })) })
+const open = () => new CodexStore({ save: async () => {} } as unknown as Repository, { ...lanternCoast(), entries: ['d', 'b', 'a', 'c'].map((id) => ({ id, typeId: 'human', texts: newTexts('en', id), aliases: [] })) })
 const list = (s: CodexStore, folderId?: string) => s.world.entries.filter((e) => e.folderId === folderId).sort(inListOrder('en')).map((e) => e.id).join('')
 
 describe('the order of entries', () => {

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Calendar } from './dates'
 import { blankWorld } from './sample'
 import { CLASS_IDS, NOTE } from './taxonomy'
@@ -67,9 +68,9 @@ const storyFrom = (old: Partial<StoryLists>) => ({
 /** Reads any saved version. */
 export function migrate(saved: unknown): World {
   const data = saved as { version?: number; entries?: unknown } | null
-  if (!data || !Array.isArray(data.entries)) throw new Error('This is not a Canon world.')
+  if (!data || !Array.isArray(data.entries)) throw new Error(t('That file is not a Canon world.'))
   if (data.version === 4) return data as World
-  if ((data.version ?? 1) > 4) throw new Error('This world was saved by a newer version of Canon.')
+  if ((data.version ?? 1) > 4) throw new Error(t('This world was saved by a newer version of Canon.'))
   if (data.version === 3) {
     const { storylines, chapters, scenes, entries, ...rest } = data as World3
     return { ...rest, version: 4, entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World

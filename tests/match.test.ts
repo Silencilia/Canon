@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { sampleWorld } from '../src/data/sample'
+import { lanternCoast } from './lanternCoast'
 import { buildIndex, findNames, readAtQuery, searchNames, suggest } from '../src/linking/match'
 
-const index = buildIndex(sampleWorld().entries)
+const index = buildIndex(lanternCoast().entries)
 const ids = (text: string) => suggest(index, text).map((s) => s.entry.id)
 
 describe('suggest in English', () => {

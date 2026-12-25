@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parseDate } from '../src/data/dates'
 import { eventTime } from '../src/data/derive'
-import { sampleWorld } from '../src/data/sample'
+import { lanternCoast } from './lanternCoast'
 import { bandOf, extentOf } from '../src/ui/EventMark'
 
-const world = sampleWorld()
+const world = lanternCoast()
 const date = (text: string) => parseDate(text, world.calendars)!
 const event = world.entries.find((e) => e.id === 'bell')!
 /** An event drawn with 1000 pixels to a year, or fewer, counted from 100 RK. */

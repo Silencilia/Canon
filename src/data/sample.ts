@@ -1,144 +1,278 @@
+import type { JSONContent } from '@tiptap/core'
 import { linkAttrs } from '../editor/entryLink'
+import { buildIndex, findNames } from '../linking/match'
 import type { Calendar, WorldDate } from './dates'
 import { defaultFamilies, defaultRelationTypes } from './relationKinds'
+import type { Repository } from './repository'
+import shelfArt from './sampleArt/shelf.svg?raw'
+import engineArt from './sampleArt/engine.svg?raw'
+import jackdawArt from './sampleArt/jackdaw.svg?raw'
+import { WORDS } from './sampleText'
 import { defaultTypes, NOTE } from './taxonomy'
-import { newTexts, type Lang } from './text'
-import { mainName, type AliasKind, type Entry, type Moment, type Relation, type World } from './types'
+import { LANGS, langOf, newTexts, textIn, type Lang, type Texts } from './text'
+import type { AliasKind, Chapter, Entry, Moment, Relation, Scene, Storyline, World } from './types'
 
-type Extra = string | [string, AliasKind]
-
-function entry(id: string, typeId: string, main: string, extra: Extra[], summary: string): Entry {
-  return {
-    id,
-    typeId,
-    texts: { en: { title: main, summary, body: null } },
-    aliases: extra.map((n) => (typeof n === 'string' ? { text: n, kind: 'alias' as const } : { text: n[0], kind: n[1] })),
-  }
-}
+/**
+ * The world a new user starts with. It is small enough to read in one sitting, and uses
+ * every class, type and field at least once, which a test checks. Its words are in sampleText.ts.
+ */
 
 const CALENDARS: Calendar[] = [
-  { id: 'kings', name: 'Reckoning of Kings', abbr: 'RK', aliases: ['王历'], yearLength: 1, months: 12 },
-  { id: 'lamps', name: 'Lamp Years', abbr: 'LY', aliases: ['灯历'], anchor: { calendarId: 'kings', year: 413, own: 1 }, yearLength: 1, months: 12, note: 'Counted from the night the First Lantern was lit.' },
+  { id: 'crown', name: 'Crown Reckoning', abbr: 'CR', aliases: ['王冠历'], yearLength: 1, months: 12, note: 'Counted from the first crowning at the ford.' },
+  { id: 'breath', name: 'Breaths of the Hush', abbr: 'BH', aliases: ['静息历'], anchor: { calendarId: 'crown', year: 312, own: 1 }, yearLength: 7, months: 7, note: 'One breath is seven years. Only the faithful count this way.' },
+  { id: 'ice', name: 'Years of Ice', abbr: 'YI', aliases: ['冰历'], anchor: { calendarId: 'crown', year: 312, own: 1 }, yearLength: 1, months: 12, note: 'Kept by the refugees, from the year the winter came.' },
+  {
+    id: 'thaw',
+    name: 'Thaw Count',
+    abbr: 'TC',
+    aliases: ['融历'],
+    anchor: { calendarId: 'ice', year: 301, own: 1 },
+    yearLength: 1,
+    months: 8,
+    monthDays: [45, 45, 45, 46, 46, 46, 46, 46],
+    monthNames: ['Dripping', 'Runoff', 'Flood', 'Greening', 'Haze', 'Gathering', 'Rime', 'Dark'],
+    note: 'The Wardens’ calendar, from the first running water. Its months are named for what the river does.',
+  },
 ]
-const kings = (year: number, more: Partial<WorldDate> = {}): WorldDate => ({ calendarId: 'kings', year, precision: 'year', ...more })
-const lamps = (year: number, more: Partial<WorldDate> = {}): WorldDate => ({ ...kings(year, more), calendarId: 'lamps' })
 
-function event(id: string, typeId: string, main: string, chinese: string[], start: WorldDate | undefined, involved: string[], summary: string, end?: WorldDate): Entry {
-  return { ...entry(id, typeId, main, chinese, summary), involved, ...(start && { start }), ...(end && { end }) }
-}
+const year = (calendarId: string) => (y: number, more: Partial<WorldDate> = {}): WorldDate => ({ calendarId, year: y, precision: 'year', ...more })
+const [crown, breath, ice, thaw] = ['crown', 'breath', 'ice', 'thaw'].map(year)
+const month = (m: number): Partial<WorldDate> => ({ month: m, precision: 'month' })
+const day = (m: number, d: number): Partial<WorldDate> => ({ month: m, day: d, precision: 'day' })
+const about = { approximate: true }
 
 const during = (eventId: string): Moment => ({ eventId })
+const on = (date: WorldDate): Moment => ({ date })
+
+type Extra = string | [string, AliasKind]
 
 function relations(rows: [from: string, typeId: string, to: string, more?: Partial<Relation>][]): Relation[] {
   return rows.map(([from, typeId, to, more]) => ({ id: `${from}-${typeId}-${to}`, from, typeId, to, ...more }))
 }
 
-/** A small made-up coast that shows what each part of the app does. */
+/** Where everything sits on the relations map. */
+const PLACES: Record<string, [x: number, y: number]> = {
+  almanac: [-69, 70], bracken: [169, 145], casimir: [-32, -132], claimants: [-109, -66],
+  crew: [-365, 11], dorrit: [-9, -29], emil: [-312, 241], greta: [-292, 115],
+  hallin: [215, -34], hush: [-47, 318], ilka: [-225, -268], keepers: [-24, 212],
+  ona: [-326, -92], patience: [135, -100], pell: [-259, -23], sabine: [-116, -238],
+  saw: [56, 59], towns: [-480, -128], tuppence: [169, -223], wardens: [-385, 181],
+}
+
+/** Reads the marks described in sampleText.ts. `named` turns the names in plain words into links. */
+function toBody(source: string, link: (id: string, label: string) => JSONContent, named: (words: string) => JSONContent[]): JSONContent {
+  const inline = (line: string, marks?: { type: string }[]): JSONContent[] =>
+    line.split(/(\[[^\]]*\]\(\w[\w-]*\)|\*\*.+?\*\*|\*.+?\*)/).flatMap((part) => {
+      if (!part) return []
+      const linked = /^\[(.*)\]\((.+)\)$/.exec(part)
+      if (linked) return [link(linked[2], linked[1])]
+      const strong = /^\*\*(.+)\*\*$/.exec(part)
+      if (strong) return inline(strong[1], [{ type: 'bold' }])
+      const italic = /^\*(.+)\*$/.exec(part)
+      if (italic) return inline(italic[1], [{ type: 'italic' }])
+      return named(part).map((node) => (marks && node.type === 'text' ? { ...node, marks } : node))
+    })
+  const paragraph = (line: string): JSONContent => ({ type: 'paragraph', content: inline(line) })
+  return {
+    type: 'doc',
+    content: source.split('\n\n').map((block) => {
+      if (block.startsWith('# ')) return { type: 'heading', attrs: { level: 2 }, content: inline(block.slice(2)) }
+      if (block.startsWith('> ')) return { type: 'blockquote', content: [paragraph(block.slice(2))] }
+      if (block.startsWith('- ')) return { type: 'bulletList', content: block.split('\n').map((line) => ({ type: 'listItem', content: [paragraph(line.slice(2))] })) }
+      return paragraph(block)
+    }),
+  }
+}
+
 export function sampleWorld(): World {
+  const titles = (id: string): Texts => Object.fromEntries(LANGS.flatMap((l) => {
+    const words = WORDS[id][l]
+    return words ? [[l, { title: words.title, summary: words.summary ?? '', body: null }]] : []
+  }))
+  const entry = (id: string, typeId: string, names: Extra[] = [], more: Partial<Entry> = {}): Entry => ({
+    id,
+    typeId,
+    texts: titles(id),
+    aliases: names.map((n) => (typeof n === 'string' ? { text: n, kind: 'alias' as const } : { text: n[0], kind: n[1] })),
+    ...more,
+  })
+  const event = (id: string, typeId: string, involved: string[], start?: WorldDate, end?: WorldDate): Entry =>
+    entry(id, typeId, [], { involved, ...(start && { start }), ...(end && { end }) })
+
   const entries: Entry[] = [
-    entry('scratch', NOTE, 'Scratch page', [], ''),
-    { ...entry('mara', 'human', 'Mara Venn', ['Mara', '玛拉·文恩', '玛拉'], 'A salvage diver who hears the bell under the reef.'), start: lamps(61), folderId: 'crew' },
-    { ...entry('tobin', 'human', 'Tobin Reed', ['Tobin', '托宾·里德', '托宾', ['Pip', 'former']], 'Mara’s oldest friend, now a keeper in the Order.'), start: lamps(60), folderId: 'crew' },
-    { ...entry('ilse', 'human', 'Ilse Corrow', ['Ilse', '伊尔莎·科罗', '伊尔莎', ['The Grey Pilot', 'assumed']], 'Smuggler, pilot, and Mara’s unwilling teacher.'), start: lamps(38), folderId: 'crew' },
-    { ...entry('holt', 'human', 'Captain Dray Holt', ['Dray Holt', 'Holt', '霍尔特船长'], 'Commands the Harbour Watch and owes the League a favour.'), start: lamps(35) },
-    { ...entry('sefa', 'human', 'Sefa the First Keeper', ['Sefa', '首任守灯人瑟法', '瑟法'], 'Lit the First Lantern and founded the Order.'), start: kings(380, { approximate: true }), end: lamps(41) },
-    entry('queen', 'deity', 'The Drowned Queen', ['Drowned Queen', '溺亡女王'], 'Sleeps under the reef. The sea rises when she turns over.'),
-    entry('saltmaw', 'monster', 'Saltmaw', ['盐颚'], 'An eel the length of a street that follows ships without lamps.'),
-    entry('ellory', 'city', 'Port Ellory', ['Ellory', '埃洛里港'], 'A harbour city built on the roofs of an older one.'),
-    entry('lamphouse', 'building', 'The Lamp House', ['Lamp House', '灯塔'], 'Seat of the Order, and the tallest building on the coast.'),
-    entry('reef', 'location', 'The Glass Reef', ['Glass Reef', '琉璃礁'], 'Clear as a window at low tide.'),
-    { ...entry('order', 'organization', 'The Order of Lamps', ['Order of Lamps', '守灯会'], 'Keeps the coast lit, and keeps its reasons quiet.'), start: lamps(1) },
-    entry('watch', 'organization', 'The Harbour Watch', ['Harbour Watch', '港口卫队'], 'Polices the docks of Port Ellory.'),
-    { ...entry('league', 'faction', 'The Ellory League', ['Ellory League', '埃洛里同盟'], 'Merchant houses that govern the city between them.'), start: lamps(20) },
-    entry('varn', 'nation', 'The Kingdom of Varn', ['Varn', '瓦恩王国', '瓦恩'], 'Claims the whole coast on every map it prints.'),
-    { ...entry('lantern', 'item', 'The First Lantern', ['First Lantern', '初代灯'], 'Its flame has never been seen to flicker.'), unique: true, start: kings(413) },
-    { ...entry('compass', 'equipment', 'The Storm Compass', ['Storm Compass', '风暴罗盘'], 'Points to the nearest thing that wants you dead.'), unique: true },
-    entry('reef-salt', 'item', 'Reef salt', ['礁盐'], 'Burned in every lamp on the coast.'),
-    entry('tidebinding', 'technology', 'Tidebinding', ['缚潮术'], 'Holding water still with light, for as long as the lamp lasts.'),
-    entry('undertow', 'concept', 'The Undertow', ['Undertow', '暗流'], 'What the drowned call the pull they feel toward the reef.'),
-    entry('drowned-faith', 'religion', 'The Drowned Faith', ['Drowned Faith', '溺者信仰'], 'Holds that the Queen should be woken.'),
-    event('old-coast', 'other-event', 'Reign of the coast kings', ['海岸诸王时代'], kings(1, { precision: 'century' }), ['varn'], 'A line of kings rules from the city now under the water.', kings(301, { precision: 'century' })),
-    event('flood', 'disaster', 'The Great Flood', ['Great Flood', '大洪水'], kings(412), ['queen', 'varn', 'ellory'], 'The sea takes the old city in one night.'),
-    event('first-light', 'founding', 'The lighting of the First Lantern', ['初灯之夜'], kings(413), ['sefa', 'lantern', 'order'], 'The water stops at the edge of the light.'),
-    event('charter', 'founding', 'The Ellory Charter', ['Ellory Charter', '埃洛里宪章'], lamps(20), ['league', 'varn', 'ellory'], 'The merchant houses buy the city from its king.'),
-    event('schism', 'conflict', 'The Keepers’ Quarrel', ['Keepers’ Quarrel', '守灯人之争'], lamps(52), ['order', 'ilse'], 'The Order argues over what the lamps are for. Those who lose leave.', lamps(58)),
-    event('bell', 'discovery', 'Mara finds the bell', ['钟声'], lamps(81), ['mara', 'compass', 'reef'], 'She brings up a compass, and something answers.'),
-    event('theft', 'conflict', 'Theft of the First Lantern', ['初代灯失窃案'], lamps(83, { month: 9, precision: 'month' }), ['lantern', 'mara', 'ilse', 'tobin', 'order'], 'It is gone for one night. The harbour rises by a hand.'),
-    event('blackout', 'conflict', 'The Night Without Lamps', ['无灯之夜'], lamps(84, { month: 11, day: 2, precision: 'day' }), ['mara', 'holt', 'watch', 'order', 'saltmaw'], 'Every lamp in the harbour goes out at once.'),
-    event('waking', 'disaster', 'The waking', ['女王苏醒'], undefined, ['queen', 'mara'], 'Not dated yet, because it has not been decided.'),
+    entry('start', NOTE),
+
+    entry('ona', 'human', ['Ona', '欧娜'], { start: crown(312, month(7)), folderId: 'crew-people', order: 0 }),
+    entry('pell', 'human', ['Pell', '佩尔', ['Pelham Moth', 'former']], { start: ice(297), folderId: 'crew-people', order: 1 }),
+    entry('greta', 'human', ['Greta', 'Holm', '格蕾塔'], { start: ice(268), folderId: 'warden-people' }),
+    entry('emil', 'human', ['Emil', 'Doctor Rask', '埃米尔'], { start: ice(262), end: thaw(19, day(8, 12)), folderId: 'warden-people' }),
+    entry('ilka', 'human', ['Ilka', '伊尔卡', ['The Notary', 'assumed'], ['公证人', 'assumed']], { start: ice(290) }),
+    entry('sabine', 'human', ['Sabine', '萨宾'], { start: crown(271, about) }),
+    entry('casimir', 'returned', ['Casimir', '卡西米尔'], { start: crown(288) }),
+    entry('dorrit', 'returned', ['Dorrit', '多丽特'], { start: crown(274) }),
+    entry('hush', 'deity', ['Hush']),
+    entry('bracken', 'monster', ['The king’s hound', '国王的猎犬'], { start: crown(306, about) }),
+    entry('tuppence', 'other-character', [], { start: crown(309), imageId: 'jackdaw' }),
+
+    entry('askeford', 'city', [], { start: crown(-300, { precision: 'century' }) }),
+    entry('drying', 'building', ['Drying House'], { start: thaw(3) }),
+    entry('orrery', 'building', [], { start: crown(201, { precision: 'decade' }) }),
+    entry('shelf', 'location', [], { imageId: 'shelf' }),
+
+    entry('wardens', 'organization', ['Thaw Wardens', 'Wardens'], { start: thaw(3) }),
+    entry('crew', 'organization', ['Fourth Crew'], { start: thaw(14) }),
+    entry('towns', 'nation', ['Free Towns'], { start: crown(311, { precision: 'decade' }) }),
+    entry('hallin', 'nation', ['Kingdom of Hallin', 'Hallin', '哈林'], { start: crown(1), end: crown(312, day(8, 31)) }),
+    entry('claimants', 'faction', ['Claimants'], { start: thaw(10) }),
+    entry('keepers', 'faction', ['Lamp-Quenchers'], { start: thaw(6, about) }),
+
+    entry('almanac', 'item', ['Last Almanac'], { unique: true, start: crown(296), end: crown(312, day(8, 31)) }),
+    entry('salts', 'item', ['暖盐']),
+    entry('saw', 'equipment', [], { unique: true, start: thaw(18) }),
+    entry('patience', 'mech', [['Timber Walker Nine', 'former']], { unique: true, start: ice(288, about), imageId: 'engine' }),
+
+    entry('right', 'concept', ['Right of Return'], { start: thaw(8) }),
+    entry('fever', 'concept', ['Red fever']),
+    entry('waking-method', 'technology', ['Slow waking'], { start: thaw(4) }),
+    entry('stillness', 'religion', ['Stillness'], { start: breath(4) }),
+
+    event('ford', 'founding', ['askeford'], crown(-300, { precision: 'century' })),
+    event('crowning', 'founding', ['hallin', 'askeford'], crown(1)),
+    event('plague', 'disaster', ['hallin', 'fever'], crown(310, month(6)), crown(312, day(8, 31))),
+    event('bargain', 'other-event', ['sabine', 'hush', 'ona', 'casimir', 'tuppence', 'orrery'], crown(312, day(8, 31))),
+    event('winter', 'disaster', ['hush', 'hallin', 'askeford'], crown(312, day(8, 31)), ice(300)),
+    event('stillness-founded', 'founding', ['stillness', 'towns'], breath(4)),
+    event('drip', 'discovery', ['shelf'], thaw(1, month(1))),
+    event('infant', 'discovery', ['ona', 'greta', 'askeford'], thaw(2, month(3))),
+    event('wardens-founded', 'founding', ['wardens', 'greta', 'emil', 'drying'], thaw(3)),
+    event('right-signed', 'founding', ['right', 'towns', 'wardens'], thaw(8)),
+    event('fire', 'conflict', ['emil', 'greta', 'drying', 'fever'], thaw(19, day(8, 12))),
+    event('waking', 'discovery', ['casimir', 'ona', 'tuppence', 'drying'], thaw(26, day(2, 3))),
+    event('jackdaw', 'discovery', ['tuppence', 'ona', 'casimir'], thaw(26, day(2, 19))),
+    event('claim', 'conflict', ['claimants', 'dorrit', 'casimir', 'towns', 'askeford', 'right'], thaw(26, month(4)), thaw(26, month(6))),
+    event('second', 'other-event', ['hush']),
   ]
 
-  // One entry in both languages. The rest are English only, so their Chinese side shows hints.
-  const mara = entries.find((e) => e.id === 'mara')!
-  mara.texts.zh = { title: '玛拉·文恩', summary: '听得见礁石下钟声的打捞潜水员。', body: null }
-  mara.aliases = mara.aliases.filter((a) => a.text !== '玛拉·文恩')
+  const storylines: Storyline[] = ['line-thaw', 'line-summer'].map((id) => ({ id, texts: titles(id) }))
+  const chapters: Chapter[] = [['ch-name', 'line-thaw'], ['ch-stove', 'line-thaw'], ['ch-roof', 'line-summer']].map(([id, storylineId]) => ({ id, storylineId, texts: titles(id) }))
+  const scene = (id: string, chapterId: string, more: Omit<Scene, 'id' | 'chapterId' | 'texts'>): Scene => ({ id, chapterId, texts: titles(id), ...more })
+  const scenes = [
+    scene('sc-ninth', 'ch-name', { status: 'Done', povId: 'ona', placeId: 'drying', eventIds: ['waking'] }),
+    scene('sc-jackdaw', 'ch-name', { status: 'Draft', povId: 'casimir', placeId: 'drying', eventIds: ['jackdaw'] }),
+    scene('sc-papers', 'ch-name', { status: 'Idea', povId: 'ilka', placeId: 'askeford', eventIds: [], date: thaw(26, day(3, 20)) }),
+    scene('sc-key', 'ch-stove', { status: 'Idea', povId: 'greta', placeId: 'drying', eventIds: ['fire'] }),
+    scene('sc-fever', 'ch-stove', { status: 'Idea', povId: 'ona', placeId: 'drying', eventIds: [], date: thaw(26, month(5)) }),
+    scene('sc-roof', 'ch-roof', { status: 'Draft', povId: 'sabine', placeId: 'orrery', eventIds: ['bargain'] }),
+  ]
 
-  const link = (id: string, label?: string) => {
-    const name = mainName(entries.find((e) => e.id === id)!, 'en')
-    return { type: 'entryLink', attrs: linkAttrs(name, id, label ?? name) }
+  // The texts link to entries, so they are written once every entry has its names.
+  const byId = new Map(entries.map((e) => [e.id, e]))
+  const index = buildIndex(entries)
+  for (const item of [...entries, ...scenes]) {
+    for (const lang of LANGS) {
+      const source = WORDS[item.id][lang]?.body
+      if (!source) continue
+      const link = (id: string, label: string): JSONContent => {
+        const { title } = textIn(byId.get(id)!, lang)
+        return { type: 'entryLink', attrs: linkAttrs(title, id, label || title) }
+      }
+      const others = index.filter((n) => n.entry.id !== item.id && langOf(n.text) === lang)
+      const named = (words: string): JSONContent[] => {
+        const nodes: JSONContent[] = []
+        let at = 0
+        // The first page leaves a name unlinked, to show how Canon finds it.
+        for (const { entry, from, to } of item.id === 'start' ? [] : findNames(others, words)) {
+          if (from > at) nodes.push({ type: 'text', text: words.slice(at, from) })
+          nodes.push(link(entry.id, words.slice(from, to)))
+          at = to
+        }
+        return at < words.length ? [...nodes, { type: 'text', text: words.slice(at) }] : nodes
+      }
+      item.texts[lang]!.body = toBody(source, link, named)
+    }
   }
-  const text = (...parts: (string | ReturnType<typeof link>)[]) => ({
-    type: 'doc',
-    content: [{ type: 'paragraph', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) }],
-  })
 
   return {
     version: 4,
     id: crypto.randomUUID(),
-    name: 'The Lantern Coast',
+    name: 'The Long Thaw',
     calendars: CALENDARS,
-    types: defaultTypes(),
-    relationFamilies: defaultFamilies(),
-    relationTypes: defaultRelationTypes(),
-    entries,
-    folders: [{ id: 'crew', typeId: 'human', name: 'Mara’s crew' }],
-    relations: relations([
-      ['mara', 'friend', 'tobin'],
-      ['mara', 'apprentice', 'ilse', { start: during('bell') }],
-      ['mara', 'vessel', 'queen', { start: during('bell'), secret: true }],
-      ['mara', 'enemy', 'holt', { start: during('blackout') }],
-      ['mara', 'owns', 'compass', { start: during('bell') }],
-      ['tobin', 'member', 'order'],
-      ['tobin', 'admires', 'ilse'],
-      ['ilse', 'member', 'order', { end: during('schism') }],
-      ['ilse', 'child', 'sefa', { secret: true }],
-      ['sefa', 'leads', 'order', { end: { date: lamps(41) } }],
-      ['sefa', 'made', 'lantern'],
-      ['order', 'owns', 'lantern'],
-      ['order', 'protects', 'ellory'],
-      ['order', 'practises', 'tidebinding'],
-      ['order', 'rival', 'league'],
-      ['holt', 'leads', 'watch'],
-      ['watch', 'part', 'league'],
-      ['league', 'controls', 'ellory', { start: during('charter') }],
-      ['varn', 'enemy', 'league', { start: during('charter') }],
-      ['lamphouse', 'located', 'ellory'],
-      ['saltmaw', 'serves', 'queen'],
-    ]),
-    storylines: [{ id: 'main', texts: newTexts('en', 'Main story') }],
-    chapters: [{ id: 'ch-1', storylineId: 'main', texts: newTexts('en', 'Sample chapter') }],
-    scenes: [
-      {
-        id: 'sc-dark',
-        chapterId: 'ch-1',
-        status: 'Draft',
-        povId: 'mara',
-        placeId: 'ellory',
-        eventIds: ['blackout'],
-        texts: { en: { title: 'The harbour goes dark', summary: '', body: text(link('holt', 'Holt'), ' counts the lamps going out along the quay. ', link('mara', 'Mara'), ' is counting too, but from the other end, and she already knows the last number.') } },
-      },
-      {
-        id: 'sc-bell',
-        chapterId: 'ch-1',
-        status: 'Idea',
-        povId: 'mara',
-        placeId: 'reef',
-        eventIds: ['bell'],
-        texts: { en: { title: 'What rang under the reef', summary: '', body: text('A flashback. ', link('ilse', 'Ilse'), ' holds the rope. It goes slack, and then it is pulled.') } },
-      },
+    types: defaultTypes().flatMap((type) => (type.id === 'human' ? [type, { id: 'returned', classId: 'character' as const, name: 'Returned' }] : [type])),
+    relationFamilies: defaultFamilies().flatMap((f) => (f.id === 'other' ? [{ id: 'ice', name: 'The ice', colour: 7 }, f] : [f])),
+    relationTypes: [
+      ...defaultRelationTypes(),
+      { id: 'freed', familyId: 'ice', forward: 'cut out of the ice by', inverse: 'cut out of the ice', from: ['character', 'artifact'], to: ['character', 'group'] },
     ],
-    positions: {},
+    entries,
+    folders: [
+      { id: 'warden-people', typeId: 'human', name: 'Wardens' },
+      { id: 'crew-people', typeId: 'human', name: 'Fourth Crew', parentId: 'warden-people' },
+    ],
+    relations: relations([
+      ['ona', 'friend', 'pell'],
+      ['ona', 'child', 'sabine', { secret: true }],
+      ['ona', 'apprentice', 'greta', { start: on(thaw(17)) }],
+      ['ona', 'freed', 'greta', { start: during('infant'), secret: true }],
+      ['ona', 'member', 'crew', { start: on(thaw(20)) }],
+      ['ona', 'owns', 'saw', { start: during('fire') }],
+      ['pell', 'member', 'crew', { start: on(thaw(16)) }],
+      ['pell', 'controls', 'patience'],
+      ['pell', 'sibling', 'ilka', { secret: true }],
+      ['greta', 'leads', 'wardens', { start: during('wardens-founded') }],
+      ['greta', 'spouse', 'emil', { start: on(thaw(6)), end: during('fire') }],
+      ['greta', 'betrayed', 'wardens', { start: during('fire'), secret: true }],
+      ['emil', 'member', 'wardens', { start: during('wardens-founded'), end: during('fire') }],
+      ['emil', 'made', 'waking-method'],
+      ['ilka', 'ally', 'dorrit', { start: on(thaw(24, about)) }],
+      ['sabine', 'made', 'almanac'],
+      ['sabine', 'friend', 'tuppence'],
+      ['sabine', 'betrayed', 'hallin', { start: during('bargain'), secret: true }],
+      ['casimir', 'heir', 'hallin'],
+      ['casimir', 'admires', 'sabine'],
+      ['casimir', 'freed', 'ona', { start: during('waking') }],
+      ['casimir', 'member', 'claimants', { start: during('claim') }],
+      ['dorrit', 'leads', 'claimants', { start: on(thaw(10)) }],
+      ['dorrit', 'rival', 'casimir', { start: during('claim') }],
+      ['bracken', 'serves', 'casimir', { end: during('bargain') }],
+      ['bracken', 'serves', 'hush', { start: during('bargain') }],
+      ['keepers', 'serves', 'hush'],
+      ['keepers', 'follows', 'stillness'],
+      ['keepers', 'enemy', 'wardens'],
+      ['crew', 'part', 'wardens'],
+      ['wardens', 'ally', 'towns'],
+      ['wardens', 'practises', 'waking-method'],
+      ['wardens', 'owns', 'drying'],
+      ['claimants', 'follows', 'right'],
+      ['claimants', 'enemy', 'towns', { start: during('claim') }],
+      ['hallin', 'controls', 'askeford', { end: during('bargain') }],
+      ['towns', 'controls', 'askeford', { start: on(thaw(5)) }],
+      ['drying', 'located', 'askeford'],
+      ['almanac', 'located', 'orrery'],
+    ]),
+    storylines,
+    chapters,
+    scenes,
+    positions: Object.fromEntries(Object.entries(PLACES).map(([id, [x, y]]) => [id, { x, y }])),
   }
+}
+
+const ART: Record<string, string> = { shelf: shelfArt, engine: engineArt, jackdaw: jackdawArt }
+
+/** The sample world with its pictures stored, so that they are the user's own like any other. */
+export async function storedSample(putImage: Repository['putImage']): Promise<World> {
+  const world = sampleWorld()
+  const entries = world.entries.map(async ({ imageId, ...entry }): Promise<Entry> => {
+    if (!imageId) return entry
+    const id = crypto.randomUUID()
+    try {
+      await putImage(id, new Blob([ART[imageId]], { type: 'image/svg+xml' }))
+      return { ...entry, imageId: id }
+    } catch {
+      // A picture is not worth keeping someone out of the app for.
+      return entry
+    }
+  })
+  return { ...world, entries: await Promise.all(entries) }
 }
 
 export const chapterName = (n: number, lang: Lang) => (lang === 'zh' ? `第${n}章` : `Chapter ${n}`)

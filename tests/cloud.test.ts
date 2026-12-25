@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cloudRepository } from '../src/data/cloud'
 import { migrate } from '../src/data/migrate'
 import { changesBetween } from '../src/data/rows'
+import { lanternCoast } from './lanternCoast'
 import { sampleWorld } from '../src/data/sample'
 import { CodexStore } from '../src/data/store'
 
@@ -84,16 +85,22 @@ beforeEach(() => {
 
 describe('the database', () => {
   it('gives back exactly the world that was saved', async () => {
-    const sample = sampleWorld()
+    const sample = lanternCoast()
     const months = { months: 2, monthDays: [30, 31], monthNames: ['Thaw', '霜月'] }
     const world = { ...sample, positions: { mara: { x: 1.5, y: -2 } }, calendars: sample.calendars.map((c, i) => (i ? { ...c, ...months } : c)) }
     await cloudRepository(client(ANN), ANN).save(world)
     expect(await cloudRepository(client(ANN), ANN).load(world.id)).toEqual(world)
   })
 
+  it('takes the sample world that new users start with', async () => {
+    const world = sampleWorld()
+    await cloudRepository(client(ANN), ANN).save(world)
+    expect(await cloudRepository(client(ANN), ANN).load(world.id)).toEqual(world)
+  })
+
   it('sends only what changed, and keeps up with every kind of edit', async () => {
     const repository = cloudRepository(client(ANN), ANN)
-    const store = new CodexStore(repository, sampleWorld())
+    const store = new CodexStore(repository, lanternCoast())
     await store.flush()
     sent = []
     store.updateEntry('mara', { unique: true })
@@ -121,7 +128,7 @@ describe('the database', () => {
 
   it('saves one language without touching the other', async () => {
     const repository = cloudRepository(client(ANN), ANN)
-    const store = new CodexStore(repository, sampleWorld())
+    const store = new CodexStore(repository, lanternCoast())
     await store.flush()
     const english = store.get('tobin')!.texts.en
     sent = []
@@ -155,12 +162,12 @@ describe('the database', () => {
   })
 
   it('has nothing to send when nothing changed', () => {
-    const world = sampleWorld()
+    const world = lanternCoast()
     expect(changesBetween(world, { ...world })).toEqual({})
   })
 
   it('refuses a save that would lose someone else’s, and keeps both versions', async () => {
-    const world = sampleWorld()
+    const world = lanternCoast()
     const first = cloudRepository(client(ANN), ANN)
     const second = cloudRepository(client(ANN), ANN)
     await first.save(world)
@@ -175,7 +182,7 @@ describe('the database', () => {
   })
 
   it('sends changes left over when the page closed', async () => {
-    const world = sampleWorld()
+    const world = lanternCoast()
     const repository = cloudRepository(client(ANN), ANN)
     await repository.save(world)
     repository.saveOnExit({ ...world, name: 'Kept' })
@@ -184,7 +191,7 @@ describe('the database', () => {
   })
 
   it('saves everything or nothing', async () => {
-    const world = sampleWorld()
+    const world = lanternCoast()
     const repository = cloudRepository(client(ANN), ANN)
     await repository.save(world)
     await expect(repository.save({ ...world, name: 'Broken', relations: [{ id: 'bad', from: 'mara', to: 'nobody', typeId: 'friend' }] })).rejects.toThrow()
@@ -192,7 +199,7 @@ describe('the database', () => {
   })
 
   it('keeps one person’s worlds from everyone else', async () => {
-    const world = sampleWorld()
+    const world = lanternCoast()
     await cloudRepository(client(ANN), ANN).save(world)
     const bo = cloudRepository(client(BO), BO)
     expect(await bo.worlds()).toEqual([])
