@@ -78,5 +78,6 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
 - `src/editor` holds the text editor, the dropdown and the link itself.
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
+- `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book inside the app.
 
 `src/data/sample.ts` is a made-up world. Files in `private` are never committed.

@@ -4,6 +4,7 @@ import type { CodexStore } from '../data/store'
 import type { Lang } from '../data/text'
 import { classOf } from '../data/types'
 import { CanonContext, useCanon, usePlace, VIEWS, type View } from './context'
+import { BookMark } from './BookMark'
 import { EntriesView, EventsView } from './EntriesView'
 import { Icon } from './Icon'
 import { LinkPreview } from './LinkPreview'
@@ -82,7 +83,10 @@ function Rail() {
   )
   return (
     <nav className="rail" aria-label={t('Systems')}>
-      <strong className="wordmark">{t('Canon')}</strong>
+      <strong className="wordmark">
+        <BookMark width={38} />
+        {t('Canon')}
+      </strong>
       {VIEWS.filter((v) => v !== 'settings').map(tab)}
       <span className="spacer" />
       {tab('settings')}
