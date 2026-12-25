@@ -3,7 +3,7 @@ import { allNames, isNote, mainName, type Entry } from '../data/types'
 
 /**
  * Finds stored names in text. Two jobs:
- *  - suggest: which entries could the text just before the cursor be naming?
+ *  - suggest: which names could the text just before the cursor be the start of?
  *  - findNames: which complete names occur in a passage?
  *
  * English and Chinese need different rules. English names start at a word
@@ -60,11 +60,33 @@ function longEnough(tail: string, isExact: boolean): boolean {
   return isExact && capitalised && tail.length >= 2
 }
 
-/** Suggestions for ordinary typing, with no trigger character. */
-export function suggest(index: IndexedName[], textBefore: string, limit = 6): Suggestion[] {
+const MAX_ENTRIES = 6
+const MAX_NAMES = 10
+
+/**
+ * Cuts a list of names, best first, down to what fits in the dropdown. Names of one entry stand together.
+ * Every entry gets its best name in before any entry gets a second one, so many aliases never hide another entry.
+ */
+function shortlist(sorted: Suggestion[], maxEntries: number): Suggestion[] {
+  const byEntry = new Map<string, Suggestion[]>()
+  for (const s of sorted) {
+    const group = byEntry.get(s.entry.id)
+    if (group) group.push(s)
+    else byEntry.set(s.entry.id, [s])
+  }
+  const groups = [...byEntry.values()].slice(0, maxEntries)
+  const firsts = new Set(groups.map((g) => g[0]))
+  const others = sorted.filter((s) => !firsts.has(s) && firsts.has(byEntry.get(s.entry.id)![0]))
+  const kept = new Set([...firsts, ...others.slice(0, Math.max(0, MAX_NAMES - firsts.size))])
+  return groups.flatMap((g) => g.filter((s) => kept.has(s)))
+}
+
+/** Suggestions for ordinary typing, with no trigger character. Offers every name that fits, not one for each entry. */
+export function suggest(index: IndexedName[], textBefore: string, limit = MAX_ENTRIES): Suggestion[] {
   const text = textBefore.slice(-LOOKBACK)
   if (!text || /\s$/.test(text)) return []
 
+  // Kept by entry and name, because a name can be stored twice, or match from two places in the text.
   const best = new Map<string, Suggestion>()
   // Starts run left to right, so the longest matching text is found first.
   for (let start = 0; start < text.length; start++) {
@@ -80,11 +102,11 @@ export function suggest(index: IndexedName[], textBefore: string, limit = 6): Su
       const exact = name.folded === folded
       if (!longEnough(tail, exact)) continue
       const found: Suggestion = { entry: name.entry, name: name.text, length: tail.length, exact }
-      const current = best.get(name.entry.id)
-      if (!current || compare(found, current) < 0) best.set(name.entry.id, found)
+      const key = `${name.entry.id}\n${name.text}`
+      if (!best.has(key)) best.set(key, found)
     }
   }
-  return [...best.values()].sort(compare).slice(0, limit)
+  return shortlist([...best.values()].sort(compare), limit)
 }
 
 function compare(a: Suggestion, b: Suggestion): number {
@@ -111,7 +133,7 @@ export function readAtQuery(textBefore: string): AtQuery | null {
   return { query: m[1], length: m[0].length }
 }
 
-/** Matches anywhere in a name, because the @ has already said that a link is wanted. */
+/** Every name that contains the query, because the @ has already said that a link is wanted. */
 export function searchNames(index: IndexedName[], at: AtQuery, lang: Lang, limit = 8): Suggestion[] {
   const q = fold(at.query.trim())
   const rank = (n: IndexedName) => {
@@ -121,23 +143,23 @@ export function searchNames(index: IndexedName[], at: AtQuery, lang: Lang, limit
     if (i < 0) return -1
     return isWordChar(n.folded[i - 1]) ? 3 : 2
   }
-  const best = new Map<string, { name: IndexedName; rank: number }>()
-  for (const name of index) {
-    const r = rank(name)
-    if (r < 0) continue
-    const current = best.get(name.entry.id)
-    if (!current || r < current.rank) best.set(name.entry.id, { name, rank: r })
+  const found = new Map<string, { suggestion: Suggestion; rank: number }>()
+  for (const n of index) {
+    const r = rank(n)
+    // With nothing typed yet, offer only the main name.
+    const name = q ? n.text : mainName(n.entry, lang)
+    const key = `${n.entry.id}\n${name}`
+    if (r < 0 || found.has(key)) continue
+    found.set(key, { suggestion: { entry: n.entry, name, length: at.length, exact: r === 0 }, rank: r })
   }
-  return [...best.values()]
-    .sort((a, b) => a.rank - b.rank || a.name.text.length - b.name.text.length)
-    .slice(0, limit)
-    .map(({ name, rank: r }) => ({
-      entry: name.entry,
-      // With nothing typed yet, offer the main name.
-      name: q ? name.text : mainName(name.entry, lang),
-      length: at.length,
-      exact: r === 0,
-    }))
+  const sorted = [...found.values()].sort((a, b) => a.rank - b.rank || a.suggestion.name.length - b.suggestion.name.length)
+  return shortlist(sorted.map((f) => f.suggestion), limit)
+}
+
+/** The same search for choosing an entry rather than a wording: each entry once, by the name that fits best. */
+export function searchEntries(index: IndexedName[], query: string, lang: Lang, limit: number): Suggestion[] {
+  const found = searchNames(index, { query, length: 0 }, lang, limit)
+  return found.filter((s, i) => s.entry.id !== found[i - 1]?.entry.id)
 }
 
 export interface FoundName {

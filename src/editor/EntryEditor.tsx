@@ -201,7 +201,7 @@ function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexSt
     <div ref={ref} className="dropdown" style={place} role="listbox" aria-label={t('Matching entries')}>
       {popup.items.map((item, i) => (
         <div
-          key={item.kind === 'create' ? 'create' : item.suggestion.entry.id}
+          key={item.kind === 'create' ? 'create' : `${item.suggestion.entry.id} ${item.suggestion.name}`}
           role="option"
           aria-selected={i === popup.selected}
           className="option"
@@ -214,14 +214,7 @@ function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexSt
           {item.kind === 'create' ? (
             <span className="option-name">{t('Create “{name}”', { name: item.name })}</span>
           ) : (
-            <>
-              <span className="option-name">
-                {item.suggestion.name}
-                {item.suggestion.name !== mainName(item.suggestion.entry, lang) && <em>{mainName(item.suggestion.entry, lang)}</em>}
-              </span>
-              <span className="option-type">{typeName(store.world, item.suggestion.entry)}</span>
-              <span className="option-summary">{shown(item.suggestion.entry, lang, 'summary')}</span>
-            </>
+            <NameOption suggestion={item.suggestion} items={popup.items} at={i} store={store} lang={lang} />
           )}
         </div>
       ))}
@@ -229,5 +222,23 @@ function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexSt
         <kbd>Tab</kbd> {popup.explicit && <>{t('or')} <kbd>Enter</kbd> </>}{t('to link,')} <kbd>Esc</kbd> {t('to dismiss')}
       </div>
     </div>
+  )
+}
+
+/** One name to link with. The entry's type and summary stand only with the first of its names. */
+function NameOption({ suggestion: { entry, name }, items, at, store, lang }: { suggestion: Suggestion; items: Item[]; at: number; store: CodexStore; lang: Lang }) {
+  const isSame = (item: Item | undefined) => item?.kind === 'entry' && item.suggestion.entry.id === entry.id
+  if (isSame(items[at - 1])) return <span className="option-name">{name}</span>
+  const main = mainName(entry, lang)
+  const mainListed = items.some((item) => isSame(item) && item.kind === 'entry' && item.suggestion.name === main)
+  return (
+    <>
+      <span className="option-name">
+        {name}
+        {!mainListed && <em>{main}</em>}
+      </span>
+      <span className="option-type">{typeName(store.world, entry)}</span>
+      <span className="option-summary">{shown(entry, lang, 'summary')}</span>
+    </>
   )
 }
