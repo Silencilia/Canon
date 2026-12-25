@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Root } from 'react-dom/client'
 import { cloudRepository } from '../data/cloud'
 import type { Repository } from '../data/repository'
+import { BookMark } from './BookMark'
 
 /** Shows the app to someone signed in, and the sign-in form to anyone else. */
 export function signInFirst(root: Root, url: string, key: string, open: (repository: Repository) => void) {
@@ -52,6 +53,7 @@ function SignIn({ client }: { client: SupabaseClient }) {
           void submit(new FormData(e.currentTarget))
         }}
       >
+        <BookMark width={64} />
         <h1>{t('Canon')}</h1>
         <label>
           {t('Email')}
