@@ -298,13 +298,19 @@ export class CodexStore {
     this.change((w) => withoutRelationType(w, id, moveTo), t('Removed “{name}”.', { name: known(type.forward) }))
   }
 
-  async openWorld(id: string) {
+  /** Saves the open world before another takes its place. Edits that can't be saved must not be lost with it. */
+  private async leave() {
     await this.flush()
+    if (this.saveError) throw new Error(`${t('Your last changes are not saved:')} ${this.saveError}`)
+  }
+
+  async openWorld(id: string) {
+    await this.leave()
     this.replace(await this.repository.load(id))
   }
 
   async addWorld(world: World) {
-    await this.flush()
+    await this.leave()
     this.replace(world)
     await this.flush()
   }

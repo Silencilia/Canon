@@ -55,7 +55,7 @@ function client(user: string): SupabaseClient {
       return { data: data && (data[0] as { value: unknown }).value, error }
     },
     from: () => ({
-      select: () => ({ order: () => run('select id, name from public.worlds order by updated_at desc', []) }),
+      select: () => ({ order: () => run('select id, name, updated_at from public.worlds order by updated_at desc', []) }),
       delete: () => ({ eq: (_: string, id: string) => run('delete from public.worlds where id = $1', [id]) }),
     }),
   } as unknown as SupabaseClient
@@ -196,6 +196,33 @@ describe('the database', () => {
     await repository.save(world)
     await expect(repository.save({ ...world, name: 'Broken', relations: [{ id: 'bad', from: 'mara', to: 'nobody', typeId: 'friend' }] })).rejects.toThrow()
     expect(await repository.load(world.id)).toEqual(world)
+  })
+
+  it('does not count opening a world, or showing it in the other language, as a change', async () => {
+    const store = new CodexStore(cloudRepository(client(ANN), ANN), lanternCoast())
+    await store.flush()
+    await store.openWorld(store.world.id)
+    sent = []
+    store.setLang('zh')
+    await store.flush()
+    expect(sent).toEqual([])
+    store.updateEntry('mara', { unique: true })
+    await store.flush()
+    expect(sent).toHaveLength(1)
+    expect((await store.repository.worlds())[0].id).toBe(store.world.id)
+  })
+
+  it('keeps the open world open while its last changes can’t be saved', async () => {
+    const repository = cloudRepository(client(ANN), ANN)
+    const other = { ...lanternCoast(), id: crypto.randomUUID() }
+    await repository.save(other)
+    const store = new CodexStore({ ...repository, save: () => Promise.reject(new Error('offline')) }, lanternCoast())
+    const { world } = store
+    await expect(store.openWorld(other.id)).rejects.toThrow('offline')
+    expect(store.world.id).toBe(world.id)
+    await expect(store.addWorld(other)).rejects.toThrow('offline')
+    expect(store.world.id).toBe(world.id)
+    store.flushOnExit()
   })
 
   it('keeps one person’s worlds from everyone else', async () => {

@@ -6,6 +6,8 @@ import type { World } from './types'
 export interface WorldInfo {
   id: string
   name: string
+  /** When something in it last changed. Not known for a world saved in this browser before that was noted. */
+  changedAt?: string
 }
 
 /**
@@ -13,7 +15,7 @@ export interface WorldInfo {
  * below, and Supabase, in cloud.ts.
  */
 export interface Repository {
-  /** Every world kept here, by name. */
+  /** Every world kept here, the last changed first. */
   worlds(): Promise<WorldInfo[]>
   /** One world, or else the one last open. */
   load(id?: string): Promise<World>
@@ -32,8 +34,12 @@ export interface Repository {
 const PROTOTYPE_KEY = 'canon.prototype.v1'
 const EXIT_KEY = 'canon.unsaved'
 const OPEN_KEY = 'canon.open'
+const CHANGED_KEY = 'canon.changed'
 /** Where the single world was kept before there could be several. It is read once and then left alone. */
 const OLD_RECORD = 'current'
+
+/** Every part of a world is replaced when it changes, so there is no need to look inside. */
+export const sameWorld = (a: World, b: World) => (Object.keys({ ...a, ...b }) as (keyof World)[]).every((key) => a[key] === b[key])
 
 function done<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -64,11 +70,16 @@ export function localRepository(): Repository {
     })
   }
 
+  /** The world as it was last read or saved here. */
+  let kept: World | null = null
+  const changed = (): Record<string, string | undefined> => JSON.parse(localStorage.getItem(CHANGED_KEY) ?? '{}')
+  const setChanged = (id: string, at?: string) => localStorage.setItem(CHANGED_KEY, JSON.stringify({ ...changed(), [id]: at }))
   const keep = async (world: World) => {
     await put('world', world.id, world)
     localStorage.setItem(OPEN_KEY, world.id)
     // This is newer than anything kept when a page was closing.
     localStorage.removeItem(EXIT_KEY)
+    kept = world
     return world
   }
   const putImage = (id: string, image: Blob) => put('images', id, image)
@@ -77,7 +88,11 @@ export function localRepository(): Repository {
   return {
     async worlds() {
       const all: World[] = await done((await table('world', 'readonly')).getAll())
-      return all.filter((w) => w.id).map(({ id, name }) => ({ id, name }))
+      const times = changed()
+      return all
+        .filter((w) => w.id)
+        .map(({ id, name }) => ({ id, name, changedAt: times[id] }))
+        .sort((a, b) => (b.changedAt ?? '').localeCompare(a.changedAt ?? ''))
     },
     async load(id) {
       const unsaved = localStorage.getItem(EXIT_KEY)
@@ -89,7 +104,9 @@ export function localRepository(): Repository {
       return keep(prototype ? migrate(JSON.parse(prototype)) : await storedSample(putImage))
     },
     async save(world) {
+      const same = kept !== null && sameWorld(kept, world)
       await keep(world)
+      if (!same) setChanged(world.id, new Date().toISOString())
     },
     saveOnExit(world) {
       localStorage.setItem(EXIT_KEY, JSON.stringify(world))
@@ -97,6 +114,7 @@ export function localRepository(): Repository {
     async deleteWorld(id) {
       const store = await table('world', 'readwrite')
       await done(store.delete(id))
+      setChanged(id)
     },
     async getImage(id) {
       return done((await table('images', 'readonly')).get(id))
