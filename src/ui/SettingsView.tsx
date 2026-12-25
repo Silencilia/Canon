@@ -3,6 +3,7 @@ import { PROVIDERS, type AiService, type ProviderId, type SavedKey } from '../ai
 import { LANGS } from '../data/text'
 import { appLang, t } from '../i18n'
 import { useCanon } from './context'
+import { ModelChoice } from './ModelChoice'
 import { LANGUAGE } from './Writing'
 
 export function SettingsView() {
@@ -90,7 +91,7 @@ function Provider({ ai }: { ai: AiService }) {
             <button className="text" disabled={busy} onClick={() => setReplacing(true)}>{t('Replace')}</button>
             <button className="text danger" disabled={busy} onClick={() => void run(() => ai.remove(id))}>{t('Remove')}</button>
           </p>
-          <Model key={id} ai={ai} saved={saved} disabled={busy} onChoose={(model) => void run(() => ai.use(id, model))} />
+          <ModelChoice key={id} ai={ai} saved={saved} disabled={busy} onChoose={(model) => void run(() => ai.use(id, model))} />
         </div>
       ) : (
         <form
@@ -119,32 +120,5 @@ function Provider({ ai }: { ai: AiService }) {
         {t('Your key is encrypted in your own database and is never kept in this browser or in a backup. It is only sent to the provider it belongs to. Translating sends the text, and the names and summaries of the entries it mentions, to that provider.')}
       </p>
     </>
-  )
-}
-
-/** The models the key can use, read from the provider so that new ones appear by themselves. */
-function Model({ ai, saved, disabled, onChoose }: { ai: AiService; saved: SavedKey; disabled: boolean; onChoose(model: string): void }) {
-  const [models, setModels] = useState<string[]>([])
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let current = true
-    ai.models(saved.provider).then(
-      (all) => current && setModels(all),
-      (e: Error) => current && setError(e.message),
-    )
-    return () => {
-      current = false
-    }
-  }, [ai, saved.provider, saved.hint])
-  return (
-    <label>
-      {t('Model')}
-      <select value={saved.model} disabled={disabled} onChange={(e) => onChoose(e.target.value)}>
-        {[...new Set([saved.model, ...models])].map((m) => (
-          <option key={m}>{m}</option>
-        ))}
-      </select>
-      {error && <small className="error">{error}</small>}
-    </label>
   )
 }

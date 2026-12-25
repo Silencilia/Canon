@@ -21,12 +21,12 @@ export const watchJobs = (listener: () => void) => {
 }
 export const dismissJob = (key: string) => set(key, null)
 
-export async function startJob(store: CodexStore, target: Target, from: Lang, to: Lang) {
+export async function startJob(store: CodexStore, target: Target, from: Lang, to: Lang, level?: string) {
   const key = jobKey(target, to)
   if ('progress' in (jobs.get(key) ?? {})) return
   set(key, { progress: { done: 0, of: 1 } })
   try {
-    await translate(store, target, from, to, (progress) => set(key, { progress }))
+    await translate(store, target, from, to, level, (progress) => set(key, { progress }))
     set(key, null)
   } catch (e) {
     set(key, { error: e instanceof Error ? e.message : String(e) })

@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core'
 
 /**
  * Text as it is sent to the model and read back: the words of one paragraph, with
- * small tags for formatting, and <x id="3">name</x> for a link. Paragraphs,
+ * small tags for formatting, and <x3>name</x3> for a link. Paragraphs,
  * headings and lists are never sent, so the model cannot change them.
  */
 
@@ -24,12 +24,35 @@ export function toMarkup(content: JSONContent[], link: (node: JSONContent) => Li
       if (node.type === 'hardBreak') return '<br/>'
       if (node.type === 'entryLink') {
         const { number, label } = link(node)
-        return `<x id="${number}">${escapeText(label)}</x>`
+        return `<x${number}>${escapeText(label)}</x${number}>`
       }
       const tags = (node.marks ?? []).flatMap((m) => TAGS[m.type] ?? [])
       return tags.map((x) => `<${x}>`).join('') + escapeText(node.text ?? '') + tags.toReversed().map((x) => `</${x}>`).join('')
     })
     .join('')
+}
+
+const TAG = /^<(\/?)([a-z]+)(\d*)\s*(\/?)>$/
+
+/** Which links tagged text has, or null if its tags are not exactly the ones above, each closed in its turn. */
+export function linksIn(text: string): Set<number> | null {
+  const links = new Set<number>()
+  const open: string[] = []
+  for (const [part] of text.matchAll(/<[^<>]*>/g)) {
+    const [, closing, name, id, alone] = TAG.exec(part) ?? []
+    if (name === 'br' && !id && !closing) continue
+    if (alone || !(name === 'x' ? id : name in MARKS && !id)) return null
+    if (closing) {
+      if (open.pop() !== name + id) return null
+    } else {
+      if (name === 'x') {
+        if (open.some((tag) => tag.startsWith('x'))) return null
+        links.add(Number(id))
+      }
+      open.push(name + id)
+    }
+  }
+  return open.length ? null : links
 }
 
 /** Reads tagged text back. Any tag that is not known is dropped, and its words are kept. */
@@ -48,7 +71,7 @@ export function fromMarkup(text: string, link: (number: number, label: string) =
     inLink = null
   }
   for (const part of text.split(/(<[^<>]*>)/)) {
-    const tag = /^<(\/?)(\w+)(?:\s+id="?(\d+)"?)?\s*\/?>$/.exec(part)
+    const tag = TAG.exec(part)
     if (!tag) {
       if (!/^<.*>$/s.test(part)) add(unescape(part))
       continue
