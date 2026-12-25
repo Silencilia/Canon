@@ -119,6 +119,8 @@ h3 { display: flex; justify-content: space-between; align-items: baseline; font-
 .writing-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 29px; margin-bottom: 18px; font-size: 12.5px; }
 .writing-bar p { flex-basis: 100%; }
 .writing-bar button:not(.text) { font-size: 12.5px; }
+.model-choice { display: contents; }
+.model-choice select { field-sizing: content; max-width: 220px; margin-left: 4px; padding: 1px 3px; color: var(--text); }
 .writing-stack { display: grid; margin: 18px 0 40px; }
 .writing-stack > .writing, .writing-stack > .linked-text { grid-area: 1 / 1; min-width: 0; margin: 0; }
 .writing-stack:has(+ .other-text) .prose { min-height: 120px; }
