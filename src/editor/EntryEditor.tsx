@@ -1,27 +1,35 @@
-import { t } from '../i18n'
+import { known, t } from '../i18n'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import type { CodexStore } from '../data/store'
+import { CLASSES, type ClassId } from '../data/taxonomy'
 import { textIn, shown, type Lang } from '../data/text'
-import { mainName, typeName } from '../data/types'
-import { searchNames, suggest, type Suggestion } from '../linking/match'
+import { mainName, typeName, type Entry } from '../data/types'
+import type { Suggestion } from '../linking/match'
 import { EntryLink, linkAttrs } from './entryLink'
-import { SuggestPlugin, type SuggestHandlers, type TypingContext } from './suggestPlugin'
+import { createOptions, optionsForSelection, optionsWhileTyping, readSelection, type Option } from './options'
+import { SuggestPlugin, type SuggestHandlers } from './suggestPlugin'
 import { findUnlinked, linkAll } from './unlinked'
 
-type Item = { kind: 'entry'; suggestion: Suggestion } | { kind: 'create'; name: string; length: number }
-
 interface Popup {
-  items: Item[]
+  options: Option[]
   selected: number
-  explicit: boolean
+  /** Whether the user asked for it: with an @, or on selected words. Otherwise it only follows the typing. */
+  asked: false | '@' | 'selection'
+  /** Where the text that it replaces ends. */
   cursor: number
   left: number
   top: number
   bottom: number
 }
+
+/** The class of the last thing made while writing, which is likely to be the next one too. */
+let lastClass: ClassId = 'character'
+
+/** What to select first: a stored name if there is one, or else the class that was used last. */
+const firstChoice = (options: Option[]) => Math.max(0, options[0]?.kind === 'create' ? options.findIndex((o) => o.kind === 'create' && o.classId === lastClass) : 0)
 
 interface Props {
   /** Which text this is. A new value loads a new document. */
@@ -50,11 +58,12 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
 
   const onBodyRef = useRef(onBody)
   onBodyRef.current = onBody
-  const handlers = useMemo<SuggestHandlers>(
-    () => ({
+  const handlers = useMemo<SuggestHandlers>(() => {
+    const others = () => store.index.filter((n) => n.entry.id !== selfId)
+    return {
       onContext(context, view) {
-        const items = context ? itemsFor(context, store, selfId, lang) : []
-        if (!context || !items.length) {
+        const options = context ? optionsWhileTyping(context, others(), lang) : []
+        if (!context || !options.length) {
           dismissed.current = null
           return show(null)
         }
@@ -62,32 +71,39 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
         if (dismissed.current !== null && context.textBefore.startsWith(dismissed.current)) return show(null)
         dismissed.current = null
         const at = view.coordsAtPos(context.cursor)
-        show({ items, selected: 0, explicit: context.at !== null, cursor: context.cursor, left: at.left, top: at.top, bottom: at.bottom })
+        show({ options, selected: firstChoice(options), asked: context.at !== null && '@', cursor: context.cursor, left: at.left, top: at.top, bottom: at.bottom })
+      },
+      onAsk(view) {
+        const words = readSelection(view.state)
+        if (!words) return false
+        const options = optionsForSelection(words, others(), lang)
+        const [start, end] = [view.coordsAtPos(words.cursor - words.length), view.coordsAtPos(words.cursor)]
+        show({ options, selected: firstChoice(options), asked: 'selection', cursor: words.cursor, left: start.left, top: start.top, bottom: end.bottom })
+        return true
       },
       onKey(event) {
         const open = popupRef.current
         if (!open || event.ctrlKey || event.metaKey || event.altKey) return false
         const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
         if (step) {
-          show({ ...open, selected: (open.selected + step + open.items.length) % open.items.length })
+          show({ ...open, selected: (open.selected + step + open.options.length) % open.options.length })
           return true
         }
         if (event.key === 'Escape') {
           const { $from } = editorRef.current!.state.selection
-          dismissed.current = $from.parent.textBetween(0, $from.parentOffset, undefined, '\n').split('\n').at(-1) ?? ''
+          if (open.asked !== 'selection') dismissed.current = $from.parent.textBetween(0, $from.parentOffset, undefined, '\n').split('\n').at(-1) ?? ''
           show(null)
           return true
         }
-        // Enter only accepts after an @, where a link was asked for.
-        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && open.explicit)) {
-          accept(open, open.items[open.selected])
+        // Enter only accepts where a link was asked for.
+        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && open.asked)) {
+          accept(open, open.options[open.selected])
           return true
         }
         return false
       },
-    }),
-    [store, selfId, lang],
-  )
+    }
+  }, [store, selfId, lang])
 
   const editor = useEditor(
     {
@@ -101,19 +117,33 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
   const editorRef = useRef(editor)
   editorRef.current = editor
 
-  function accept(from: Popup, item: Item) {
-    const target = item.kind === 'create' ? store.createEntry(item.name) : item.suggestion.entry
-    const label = item.kind === 'create' ? item.name : item.suggestion.name
-    const length = item.kind === 'create' ? item.length : item.suggestion.length
+  function accept(from: Popup, option: Option) {
+    const editor = editorRef.current
+    if (!editor) return
+    if (option.kind === 'create-any') {
+      const options = createOptions(option.name, option.length)
+      return show({ ...from, options, selected: firstChoice(options) })
+    }
     show(null)
-    editorRef.current
-      ?.chain()
-      .focus()
-      .insertContentAt(
-        { from: from.cursor - length, to: from.cursor },
-        { type: 'entryLink', attrs: linkAttrs(textIn(target, lang).title, target.id, label) },
-      )
-      .run()
+    if (option.kind === 'edit') {
+      editor.view.focus()
+      document.execCommand(option.command)
+      return
+    }
+    const link = (target: Entry, label: string, length: number) =>
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: from.cursor - length, to: from.cursor }, { type: 'entryLink', attrs: linkAttrs(textIn(target, lang).title, target.id, label) })
+        .run()
+    if (option.kind === 'entry') return link(option.suggestion.entry, option.suggestion.name, option.suggestion.length)
+
+    const { name, classId } = option
+    lastClass = classId
+    const before = store.snapshot()
+    link(store.createEntry(name, store.firstType(classId)), name, option.length)
+    // One step takes back both the entry and its link.
+    store.offerUndo(t('Created “{name}” ({class}).', { name, class: t(CLASSES[classId].singular) }), before)
   }
 
   // Scrolling moves the text away from the dropdown, so close it.
@@ -136,7 +166,7 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
           if (id && store.get(id)) onOpen(id)
         }}
       />
-      {popup && <Dropdown popup={popup} store={store} lang={lang} onPick={(item) => accept(popup, item)} />}
+      {popup && <Dropdown popup={popup} store={store} lang={lang} onPick={(option) => accept(popup, option)} />}
       {editor && unlinked.length > 0 && !popup && (
         <div className="unlinked">
           <span>
@@ -173,19 +203,7 @@ export function LinkedText({ docId, label, lang, body, store, onOpen }: Pick<Pro
   )
 }
 
-function itemsFor(context: TypingContext, store: CodexStore, selfId: string | undefined, lang: Lang): Item[] {
-  const index = store.index.filter((n) => n.entry.id !== selfId)
-  if (!context.at) return suggest(index, context.textBefore).map((suggestion) => ({ kind: 'entry', suggestion }))
-  const found = searchNames(index, context.at, lang)
-  const items: Item[] = found.map((suggestion) => ({ kind: 'entry', suggestion }))
-  const name = context.at.query.trim()
-  // Several words with no match means the writer has moved on from the @.
-  if (!found.length && name.split(/\s+/).length > 5) return []
-  if (name && !found.some((s) => s.exact)) items.push({ kind: 'create', name, length: context.at.length })
-  return items
-}
-
-function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexStore; lang: Lang; onPick(item: Item): void }) {
+function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexStore; lang: Lang; onPick(option: Option): void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: popup.left, top: popup.bottom + 6 })
   useLayoutEffect(() => {
@@ -199,38 +217,57 @@ function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexSt
 
   return (
     <div ref={ref} className="dropdown" style={place} role="listbox" aria-label={t('Matching entries')}>
-      {popup.items.map((item, i) => (
-        <div
-          key={item.kind === 'create' ? 'create' : `${item.suggestion.entry.id} ${item.suggestion.name}`}
-          role="option"
-          aria-selected={i === popup.selected}
-          className="option"
-          // mousedown, because a click would first take focus from the editor
-          onMouseDown={(e) => {
-            e.preventDefault()
-            onPick(item)
-          }}
-        >
-          {item.kind === 'create' ? (
-            <span className="option-name">{t('Create “{name}”', { name: item.name })}</span>
-          ) : (
-            <NameOption suggestion={item.suggestion} items={popup.items} at={i} store={store} lang={lang} />
-          )}
-        </div>
-      ))}
+      {popup.options.map((option, i) => {
+        const previous = popup.options[i - 1]
+        return (
+          <Fragment key={optionKey(option)}>
+            {option.kind === 'create' && previous?.kind !== 'create' && <p className="option-group">{t('Create “{name}” as', { name: option.name })}</p>}
+            {option.kind === 'edit' && previous?.kind !== 'edit' && <hr />}
+            <div
+              role="option"
+              aria-selected={i === popup.selected}
+              className="option"
+              // mousedown, because a click would first take focus from the editor
+              onMouseDown={(e) => {
+                e.preventDefault()
+                onPick(option)
+              }}
+            >
+              {option.kind === 'entry' ? (
+                <NameOption suggestion={option.suggestion} options={popup.options} at={i} store={store} lang={lang} />
+              ) : option.kind === 'create' ? (
+                <>
+                  <span className="option-class" data-class={option.classId}>
+                    <i className="dot" />
+                    <span>{t(CLASSES[option.classId].singular)}</span>
+                  </span>
+                  <span className="option-type">{known(store.world.types.find((x) => x.id === store.firstType(option.classId))!.name)}</span>
+                </>
+              ) : (
+                <span className="option-name">{option.kind === 'create-any' ? t('Create “{name}”…', { name: option.name }) : option.command === 'cut' ? t('Cut') : t('Copy')}</span>
+              )}
+            </div>
+          </Fragment>
+        )
+      })}
       <div className="hint">
-        <kbd>Tab</kbd> {popup.explicit && <>{t('or')} <kbd>Enter</kbd> </>}{t('to link,')} <kbd>Esc</kbd> {t('to dismiss')}
+        <kbd>Tab</kbd> {popup.asked && <>{t('or')} <kbd>Enter</kbd> </>}{t('to link,')} <kbd>Esc</kbd> {t('to dismiss')}
       </div>
     </div>
   )
 }
 
+function optionKey(option: Option): string {
+  if (option.kind === 'entry') return `${option.suggestion.entry.id} ${option.suggestion.name}`
+  return option.kind === 'create' ? option.classId : option.kind === 'edit' ? option.command : option.kind
+}
+
 /** One name to link with. The entry's type and summary stand only with the first of its names. */
-function NameOption({ suggestion: { entry, name }, items, at, store, lang }: { suggestion: Suggestion; items: Item[]; at: number; store: CodexStore; lang: Lang }) {
-  const isSame = (item: Item | undefined) => item?.kind === 'entry' && item.suggestion.entry.id === entry.id
-  if (isSame(items[at - 1])) return <span className="option-name">{name}</span>
+function NameOption({ suggestion: { entry, name }, options, at, store, lang }: { suggestion: Suggestion; options: Option[]; at: number; store: CodexStore; lang: Lang }) {
+  const isSame = (option: Option | undefined) => option?.kind === 'entry' && option.suggestion.entry.id === entry.id
+  if (isSame(options[at - 1])) return <span className="option-name">{name}</span>
   const main = mainName(entry, lang)
-  const mainListed = items.some((item) => isSame(item) && item.kind === 'entry' && item.suggestion.name === main)
+  const mainListed = options.some((o) => isSame(o) && o.kind === 'entry' && o.suggestion.name === main)
   return (
     <>
       <span className="option-name">

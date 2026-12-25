@@ -15,6 +15,8 @@ export interface SuggestHandlers {
   onContext(context: TypingContext | null, view: EditorView): void
   /** Returns true if the key was used by the dropdown. */
   onKey(event: KeyboardEvent): boolean
+  /** The user asked for the menu on the selected words. Returns false if they can't be a name. */
+  onAsk(view: EditorView): boolean
 }
 
 const key = new PluginKey<{ typed: boolean }>('canonSuggest')
@@ -33,12 +35,6 @@ export const SuggestPlugin = Extension.create<{ handlers: SuggestHandlers | null
   addProseMirrorPlugins() {
     const handlers = this.options.handlers
     if (!handlers) return []
-    let last: TypingContext | null = null
-    const report = (context: TypingContext | null, view: EditorView) => {
-      if (!context && !last) return
-      last = context
-      handlers.onContext(context, view)
-    }
 
     return [
       new Plugin({
@@ -57,17 +53,23 @@ export const SuggestPlugin = Extension.create<{ handlers: SuggestHandlers | null
             const same = prev.doc.eq(state.doc) && prev.selection.eq(state.selection) && key.getState(prev) === key.getState(state)
             if (same) return
             const active = key.getState(state)?.typed && !view.composing && view.hasFocus()
-            report(active ? readContext(state) : null, view)
+            handlers.onContext(active ? readContext(state) : null, view)
           },
         }),
         props: {
-          handleKeyDown(_view, event) {
+          handleKeyDown(view, event) {
             if (event.isComposing || event.keyCode === 229) return false
-            return last !== null && handlers.onKey(event)
+            const asks = event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
+            return asks ? handlers.onAsk(view) : handlers.onKey(event)
           },
           handleDOMEvents: {
+            contextmenu(view, event) {
+              if (!handlers.onAsk(view)) return false
+              event.preventDefault()
+              return true
+            },
             compositionstart(view) {
-              report(null, view)
+              handlers.onContext(null, view)
               return false
             },
             compositionend(view) {
@@ -78,7 +80,7 @@ export const SuggestPlugin = Extension.create<{ handlers: SuggestHandlers | null
               return false
             },
             blur(view) {
-              report(null, view)
+              handlers.onContext(null, view)
               return false
             },
           },

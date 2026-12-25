@@ -6,7 +6,7 @@ import { foldersWithin } from '../data/store'
 import { fold } from '../linking/match'
 import { useCanon, usePreference } from './context'
 import { Icon } from './Icon'
-import { Name } from './Name'
+import { Name, UnwrittenMark } from './Name'
 
 const DRAG = 'application/x-canon-entry'
 
@@ -193,6 +193,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       onClick={() => go({ entryId: entry.id })}
     >
       <Name of={entry} />
+      {!isNote(entry) && <UnwrittenMark entry={entry} />}
       {entry.unique && <small title={t('One of a kind')}>{t('unique')}</small>}
     </button>
   )
