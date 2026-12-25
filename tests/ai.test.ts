@@ -27,7 +27,7 @@ const DUEL: Entry = {
 const world = (): World => ({ ...blankWorld('W'), entries: [LUCIEN, NOCTIS, DUEL] })
 const store = (translate: AiService['translate'], w = world()) => new CodexStore({ save: async () => {}, ai: { translate } } as unknown as Repository, w, 'zh')
 const duel = { key: 'entries' as const, id: 'duel' }
-const go = (s: CodexStore) => translate(s, duel, 'en', 'zh', () => {})
+const go = (s: CodexStore) => translate(s, duel, 'en', 'zh', 'balanced', () => {})
 
 const GOOD = ['决斗', '卢西恩败北。', '随后，<x2>卢西恩</x2><b>拔剑</b>指向<x3>诺克提斯</x3>，&amp; 倒下了。', '血 &lt; 酒']
 
@@ -67,7 +67,7 @@ describe('translating', () => {
   })
   it('names an entry with an alias it already has', async () => {
     const s = store(async () => ['路西安', '一位公爵。'])
-    await translate(s, { key: 'entries', id: 'lucien' }, 'en', 'zh', () => {})
+    await translate(s, { key: 'entries', id: 'lucien' }, 'en', 'zh', 'balanced', () => {})
     expect(s.get('lucien')!.texts.zh).toEqual({ title: '卢西恩', summary: '一位公爵。', body: null })
     expect(s.get('lucien')!.aliases.map((a) => a.text)).toEqual(['Lucien de Moliere', '卢西恩·德·莫里哀'])
   })
@@ -201,19 +201,22 @@ describe('the function that holds the keys', () => {
   const using = (id: string) => ({ ...keys(), read: async () => ({ provider: id, model: 'm', key: KEY }) })
   const TWO = { action: 'translate', system: 's', prompt: 'p', count: 2 }
 
-  it('holds every provider to one text for each segment, with little thinking', async () => {
+  it('holds every provider to one text for each segment, thinking as much as was chosen', async () => {
     const schema = { type: 'object', properties: { p1: { type: 'string' }, p2: { type: 'string' } }, required: ['p1', 'p2'], additionalProperties: false }
-    const form: Record<string, object> = {
-      google: { generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' }, responseMimeType: 'application/json', responseJsonSchema: schema } },
-      anthropic: { output_config: { effort: 'low', format: { type: 'json_schema', schema } } },
+    const three = (effort: string) => ({ reasoning: { effort }, text: { format: { type: 'json_schema', name: 'translation', strict: true, schema } } })
+    const form: Record<string, (care: number) => object> = {
+      google: (care) => ({ generationConfig: { thinkingConfig: { thinkingLevel: ['LOW', 'MEDIUM', 'HIGH'][care] }, responseMimeType: 'application/json', responseJsonSchema: schema } }),
+      anthropic: (care) => ({ output_config: { effort: ['low', 'medium', 'high'][care], format: { type: 'json_schema', schema } } }),
+      openai: (care) => three(['low', 'medium', 'high'][care]),
+      xai: (care) => three(['low', 'medium', 'high'][care]),
+      deepseek: (care) => three(['none', 'low', 'high'][care]),
     }
-    for (const id of ['openai', 'xai', 'deepseek']) form[id] = { reasoning: { effort: id === 'deepseek' ? 'none' : 'low' }, text: { format: { type: 'json_schema', name: 'translation', strict: true, schema } } }
     expect(Object.keys(form).sort()).toEqual(Object.keys(PROVIDERS).sort())
-    for (const [id, { base }] of Object.entries(PROVIDERS)) {
+    for (const [id, { base }] of Object.entries(PROVIDERS)) for (const [care, name] of ['quick', undefined, 'thorough'].entries()) {
       const fetch = provider(() => Response.json(SAYS[id]('{"p2":"乙","p1":"甲"}')))
-      expect((await ask(TWO, using(id))).said).toBe('{"segments":["甲","乙"]}')
+      expect((await ask({ ...TWO, care: name }, using(id))).said).toBe('{"segments":["甲","乙"]}')
       const [url, init] = fetch.mock.calls[0]
-      expect(JSON.parse(String(init.body))).toMatchObject(form[id])
+      expect(JSON.parse(String(init.body))).toMatchObject(form[id](care))
       expect(url.startsWith(`${base}/`) && url.startsWith('https://')).toBe(true)
       expect(url).not.toContain(KEY)
       expect(init.body).not.toContain(KEY)
@@ -236,6 +239,7 @@ describe('the function that holds the keys', () => {
         expect(await settle(TWO)).toEqual({ status: 502, said: '{"error":"bad_format"}' })
         expect(fetch).toHaveBeenCalledTimes(2)
       }
+      expect((await settle({ ...TWO, care: 'xhigh' })).said).toBe('{"error":"bad_request"}')
       for (const count of [0, 1.5, 1e6, '2', undefined]) expect((await settle({ ...TWO, count })).said).toBe('{"error":"bad_request"}')
     })
 

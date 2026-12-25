@@ -1,12 +1,13 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { fieldsToFill, sourceFor, type Target } from '../ai/translate'
 import { dismissJob, jobKey, jobState, startJob, watchJobs } from '../ai/jobs'
+import { CARE, type Care } from '../ai/service'
 import type { WrittenKey } from '../data/store'
 import { isNew } from '../data/store'
 import { isBlank, LANGS, langFor, textIn, type Lang, type Written } from '../data/text'
 import { LinkedEditor, LinkedText } from '../editor/EntryEditor'
 import { t } from '../i18n'
-import { saveWritingLang, useCanon } from './context'
+import { saveWritingLang, useCanon, usePreference } from './context'
 
 /** Each language by its own name, so that it can be found whatever language the app is in. */
 export const LANGUAGE: Record<Lang, string> = { en: 'English', zh: '中文' }
@@ -37,6 +38,7 @@ export function WritingLanguage() {
 export function WritingBar({ target }: { target: Target }) {
   const { store, world, lang, go } = useCanon()
   const [ready, setReady] = useState(true)
+  const [care, setCare] = usePreference<Care>('care', 'balanced')
   const [sure, setSure] = useState<string | null>(null)
   const from = sourceFor(lang)
   const key = jobKey(target, lang)
@@ -53,7 +55,7 @@ export function WritingBar({ target }: { target: Target }) {
     if (!ai) return setReady(false)
     const keys = await ai.keys().catch(() => null)
     if (keys && !keys.some((k) => k.inUse)) return setReady(false)
-    void startJob(store, target, from, lang)
+    void startJob(store, target, from, lang, care)
   }
   const settings = <button className="text" onClick={() => go({ view: 'settings' })}>{t('Open Settings')}</button>
   return (
@@ -70,9 +72,21 @@ export function WritingBar({ target }: { target: Target }) {
             <button className="text" onClick={() => setSure(null)}>{t('Cancel')}</button>
           </span>
         ) : (
-          <button className="text" onClick={() => (replaces ? setSure(key) : void start())}>
-            {replaces ? t('Translate again from {language}', { language: t(LANGUAGE_NAME[from]) }) : t('Translate from {language}', { language: t(LANGUAGE_NAME[from]) })}
-          </button>
+          <>
+            <button className="text" onClick={() => (replaces ? setSure(key) : void start())}>
+              {replaces ? t('Translate again from {language}', { language: t(LANGUAGE_NAME[from]) }) : t('Translate from {language}', { language: t(LANGUAGE_NAME[from]) })}
+            </button>
+            {ai && (
+              <label className="care quiet" title={t('How much the model thinks before it writes. More thinking suits difficult passages, but takes longer and costs more.')}>
+                {t('Thinking')}
+                <select value={care} onChange={(e) => setCare(e.target.value as Care)}>
+                  {CARE.map((c) => (
+                    <option key={c} value={c}>{t(CARE_NAME[c])}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
         ))}
       {!ready && (
         <p role="status">
@@ -88,6 +102,8 @@ export function WritingBar({ target }: { target: Target }) {
     </div>
   )
 }
+
+const CARE_NAME: Record<Care, string> = { quick: 'Quick', balanced: 'Balanced', thorough: 'Thorough' }
 
 /** Each language by its name in the app's language. */
 const LANGUAGE_NAME: Record<Lang, string> = { en: 'English', zh: 'Chinese' }

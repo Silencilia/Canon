@@ -15,9 +15,16 @@ interface Prompt {
   prompt: string
   /** The only form the answer may take. Without one, it is plain text. */
   schema?: object
-  /** Whether to ask for as little thinking as the model allows. Most of the wait is thinking, and translating needs little. */
-  quick: boolean
+  /** How much to think before answering. Without it, as much as the model does by itself. */
+  care?: Care
 }
+
+/** The user's choice between a short wait and a careful answer. */
+export type Care = 'quick' | 'balanced' | 'thorough'
+const EFFORT: Record<Care, string> = { quick: 'low', balanced: 'medium', thorough: 'high' }
+
+/** How long the user may wait in all, in milliseconds. Supabase ends any request after 150 seconds. */
+const LIMIT: Record<Care, number> = { quick: 60_000, balanced: 100_000, thorough: 140_000 }
 
 interface Provider {
   base: string
@@ -34,13 +41,13 @@ interface Provider {
 }
 
 /** OpenAI, xAI and DeepSeek share this. `store: false` asks them not to keep the text. */
-const responses = (effort: string) => ({
+const responses = (effort = EFFORT) => ({
   headers: (key: string) => ({ authorization: `Bearer ${key}` }),
   models: '/models',
   path: () => '/responses',
-  request: ({ model, system, prompt, schema, quick }: Prompt) => ({
+  request: ({ model, system, prompt, schema, care }: Prompt) => ({
     model, instructions: system, input: prompt, store: false,
-    ...(quick && { reasoning: { effort } }),
+    ...(care && { reasoning: { effort: effort[care] } }),
     ...(schema && { text: { format: { type: 'json_schema', name: 'translation', strict: true, schema } } }),
   }),
   read(answer: any) {
@@ -52,10 +59,10 @@ const responses = (effort: string) => ({
 })
 
 export const PROVIDERS: Record<string, Provider> = {
-  openai: { ...responses('low'), base: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', writes: /^(gpt-|o\d|chat-)(?!.*(image|audio|realtime|tts|transcribe|search|instruct|live))/ },
-  xai: { ...responses('low'), base: 'https://api.grok.com/v1', model: 'grok-4.7', writes: /^grok-(?!imagine)(?!.*(image|video|voice))/ },
-  // The only one of the five whose models can all answer without thinking.
-  deepseek: { ...responses('none'), base: 'https://api.deepseek.com', model: 'deepseek-v4-pro', writes: /^deepseek-/ },
+  openai: { ...responses(), base: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', writes: /^(gpt-|o\d|chat-)(?!.*(image|audio|realtime|tts|transcribe|search|instruct|live))/ },
+  xai: { ...responses(), base: 'https://api.grok.com/v1', model: 'grok-4.7', writes: /^grok-(?!imagine)(?!.*(image|video|voice))/ },
+  // Has no medium, and can leave thinking out altogether.
+  deepseek: { ...responses({ quick: 'none', balanced: 'low', thorough: 'high' }), base: 'https://api.deepseek.com', model: 'deepseek-v4-pro', writes: /^deepseek-/ },
   google: {
     base: 'https://generativelanguage.googleapis.com/v1beta',
     model: 'gemini-3.8-flash',
@@ -63,11 +70,11 @@ export const PROVIDERS: Record<string, Provider> = {
     headers: (key) => ({ 'x-goog-api-key': key }),
     models: '/models?pageSize=1000',
     path: (model) => `/models/${model}:generateContent`,
-    request: ({ system, prompt, schema, quick }) => ({
+    request: ({ system, prompt, schema, care }) => ({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
-        ...(quick && { thinkingConfig: { thinkingLevel: 'LOW' } }),
+        ...(care && { thinkingConfig: { thinkingLevel: EFFORT[care].toUpperCase() } }),
         ...(schema && { responseMimeType: 'application/json', responseJsonSchema: schema }),
       },
     }),
@@ -86,9 +93,9 @@ export const PROVIDERS: Record<string, Provider> = {
     headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2026-10-21' }),
     models: '/models?limit=100',
     path: () => '/messages',
-    request: ({ model, system, prompt, schema, quick }) => ({
-      model, max_tokens: 16000, system, messages: [{ role: 'user', content: prompt }],
-      output_config: { ...(quick && { effort: 'low' }), ...(schema && { format: { type: 'json_schema', schema } }) },
+    request: ({ model, system, prompt, schema, care }) => ({
+      model, max_tokens: 32000, system, messages: [{ role: 'user', content: prompt }],
+      output_config: { ...(care && { effort: EFFORT[care] }), ...(schema && { format: { type: 'json_schema', schema } }) },
     }),
     read(answer) {
       if (answer.stop_reason === 'refusal') throw new ProviderError('refused')
@@ -101,7 +108,7 @@ export const PROVIDERS: Record<string, Provider> = {
 
 const FAILURES: Partial<Record<number, Failure>> = { 400: 'no_format', 401: 'bad_key', 402: 'rate_limited', 403: 'bad_key', 404: 'no_model', 408: 'timeout', 413: 'too_long', 422: 'no_format', 429: 'rate_limited', 503: 'busy', 504: 'timeout', 529: 'busy' }
 
-async function send(id: string, path: string, key: string, body?: unknown, wait = 60_000): Promise<any> {
+async function send(id: string, path: string, key: string, body: unknown, wait: number): Promise<any> {
   const { base, headers } = PROVIDERS[id]
   let response: Response
   try {
@@ -133,24 +140,31 @@ export async function listModels(id: string, key: string): Promise<string[]> {
   return ids.filter((m) => PROVIDERS[id].writes.test(m)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
 }
 
+interface Asked {
+  model: string
+  system: string
+  prompt: string
+  care: Care
+}
+
 /** How long after the start a failed request is still worth sending again. */
 const PATIENCE = 30_000
 
 /** What `use` makes of the model's answer. Tries again when the trouble is likely to pass. */
-async function ask<T>(id: string, key: string, prompt: Omit<Prompt, 'quick'>, use: (text: string) => T): Promise<T> {
+async function ask<T>(id: string, key: string, { care: chosen, ...prompt }: Asked & { schema?: object }, use: (text: string) => T): Promise<T> {
   const { path, request, read } = PROVIDERS[id]
   const start = Date.now()
-  let quick = true
+  let care: Care | undefined = chosen
   for (let again = true; ; ) {
     try {
-      const text = read(await send(id, path(prompt.model), key, request({ ...prompt, quick })))
+      const text = read(await send(id, path(prompt.model), key, request({ ...prompt, care }), LIMIT[chosen] - (Date.now() - start)))
       if (!text) throw new ProviderError('provider_failed')
       return use(text)
     } catch (e) {
       const { code } = e as ProviderError
       // Some older models have no setting for how much to think, and refuse it.
-      if (code === 'no_format' && quick) {
-        quick = false
+      if (code === 'no_format' && care) {
+        care = undefined
         continue
       }
       if (!again || !['busy', 'provider_failed', 'bad_format'].includes(code) || Date.now() - start > PATIENCE) throw e
@@ -161,13 +175,13 @@ async function ask<T>(id: string, key: string, prompt: Omit<Prompt, 'quick'>, us
 }
 
 /** Plain text, for copies of the app from before the answers had a fixed form. */
-export const complete = (id: string, key: string, prompt: { model: string; system: string; prompt: string }) => ask(id, key, prompt, (text) => text)
+export const complete = (id: string, key: string, prompt: Asked) => ask(id, key, prompt, (text) => text)
 
 /**
  * The translations of the segments p1, p2 and so on. The provider is held to a form
  * with exactly those, all of them text, and the answer is checked against it again here.
  */
-export function translate(id: string, key: string, prompt: { model: string; system: string; prompt: string }, count: number): Promise<string[]> {
+export function translate(id: string, key: string, prompt: Asked, count: number): Promise<string[]> {
   const names = Array.from({ length: count }, (_, i) => `p${i + 1}`)
   const schema = { type: 'object', properties: Object.fromEntries(names.map((n) => [n, { type: 'string' }])), required: names, additionalProperties: false }
   return ask(id, key, { ...prompt, schema }, (text) => {

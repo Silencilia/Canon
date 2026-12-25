@@ -10,6 +10,10 @@ export const PROVIDERS = [
 ] as const
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 
+/** How much the model may think: a short wait, or more care with a difficult text. */
+export const CARE = ['quick', 'balanced', 'thorough'] as const
+export type Care = (typeof CARE)[number]
+
 /** What the app may know about a saved key. The key itself never comes back. */
 export interface SavedKey {
   provider: ProviderId
@@ -28,7 +32,7 @@ export interface AiService {
   remove(provider: ProviderId): Promise<SavedKey[]>
   models(provider: ProviderId): Promise<string[]>
   /** Translates the numbered segments of a prompt, and answers with exactly that many. */
-  translate(system: string, prompt: string, count: number): Promise<string[]>
+  translate(system: string, prompt: string, count: number, care: Care): Promise<string[]>
 }
 
 const problem = (code: unknown): string => {
@@ -44,7 +48,7 @@ const problem = (code: unknown): string => {
     case 'no_format': return t('This model cannot answer in the form Canon needs. Choose another one in Settings.')
     case 'bad_format': return t('The model gave a broken answer, so nothing was changed. Try again, or choose another model in Settings.')
     case 'busy': return t('The provider is overloaded. Try again in a moment, or choose another model in Settings.')
-    case 'timeout': return t('The model took too long. Try again, or choose a faster model in Settings.')
+    case 'timeout': return t('The model took too long. Try again with less thinking, or choose a faster model in Settings.')
     case 'too_long': return t('This text is too long to send.')
     case 'provider_failed': return t('The provider could not answer. Try again in a moment.')
     default: return t('Canon could not reach its AI service. Check your connection and try again.')
@@ -65,6 +69,6 @@ export function cloudAi(client: SupabaseClient): AiService {
     use: (provider, model) => keys({ action: 'use', provider, model }),
     remove: (provider) => keys({ action: 'remove', provider }),
     models: async (provider) => (await call<{ models: string[] }>({ action: 'models', provider })).models,
-    translate: async (system, prompt, count) => (await call<{ segments: string[] }>({ action: 'translate', system, prompt, count })).segments,
+    translate: async (system, prompt, count, care) => (await call<{ segments: string[] }>({ action: 'translate', system, prompt, count, care })).segments,
   }
 }

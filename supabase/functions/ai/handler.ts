@@ -1,4 +1,4 @@
-import { complete, listModels, ProviderError, PROVIDERS, translate, type Failure } from './providers.ts'
+import { complete, listModels, ProviderError, PROVIDERS, translate, type Care, type Failure } from './providers.ts'
 
 /** What the function needs from Supabase. index.ts connects it to the real one. */
 export interface Keys {
@@ -44,15 +44,15 @@ export async function handle(request: Request, keys: Keys): Promise<Response> {
 
     const raw = await request.text()
     if (raw.length > LONGEST) return refuse('too_long', 413)
-    const { action, provider, key, model, system, prompt, count } = JSON.parse(raw) as Record<string, unknown>
+    const { action, provider, key, model, system, prompt, count, care = 'balanced' } = JSON.parse(raw) as Record<string, unknown>
     const mine = async () => answer({ keys: (await keys.list(user)).map(({ in_use, ...k }) => ({ ...k, inUse: in_use })) })
 
     if (action === 'keys') return await mine()
     if (action === 'complete' || action === 'translate') {
-      if (typeof system !== 'string' || typeof prompt !== 'string') return refuse('bad_request')
+      if (typeof system !== 'string' || typeof prompt !== 'string' || !['quick', 'balanced', 'thorough'].includes(care as string)) return refuse('bad_request')
       const saved = await keys.read(user)
       if (!saved) return refuse('no_key')
-      const ask = { model: saved.model, system, prompt }
+      const ask = { model: saved.model, system, prompt, care: care as Care }
       if (action === 'complete') return answer({ text: await complete(saved.provider, saved.key, ask) })
       if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > MOST) return refuse('bad_request')
       return answer({ segments: await translate(saved.provider, saved.key, ask, count as number) })
