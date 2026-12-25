@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { lanternCoast } from './lanternCoast'
-import { buildIndex, findNames, readAtQuery, searchNames, suggest } from '../src/linking/match'
+import { buildIndex, findNames, readAtQuery, searchEntries, searchNames, suggest } from '../src/linking/match'
 
 const index = buildIndex(lanternCoast().entries)
-const ids = (text: string) => suggest(index, text).map((s) => s.entry.id)
+const ids = (text: string) => [...new Set(suggest(index, text).map((s) => s.entry.id))]
+const names = (text: string) => suggest(index, text).map((s) => s.name)
 
 describe('suggest in English', () => {
   it('matches the start of a name at the start of a word', () => {
@@ -47,8 +48,47 @@ describe('suggest in Chinese', () => {
   })
 })
 
+describe('several names of one entry', () => {
+  it('offers each one that fits, closest first', () => {
+    expect(names('She saw Mar')).toEqual(['Mara', 'Mara Venn', 'Mara finds the bell'])
+    expect(names('She saw Mara')).toEqual(['Mara', 'Mara Venn', 'Mara finds the bell'])
+    expect(names('She saw Mara V')).toEqual(['Mara Venn'])
+    expect(names('他遇见了玛拉')).toEqual(['玛拉', '玛拉·文恩'])
+  })
+  it('offers a shorter name that begins later in the text', () => {
+    expect(suggest(index, 'and The Drowned Q').map((s) => [s.name, s.length])).toEqual([['The Drowned Queen', 13], ['Drowned Queen', 9]])
+  })
+  it('offers a name once when it is stored twice', () => {
+    const [mara] = lanternCoast().entries.filter((e) => e.id === 'mara')
+    const twice = buildIndex([{ ...mara, aliases: [...mara.aliases, { text: 'Mara', kind: 'alias' }] }])
+    expect(suggest(twice, 'Mara').map((s) => s.name)).toEqual(['Mara', 'Mara Venn'])
+  })
+  it('never lets many aliases hide another entry', () => {
+    const [mara, tobin] = ['mara', 'tobin'].map((id) => lanternCoast().entries.find((e) => e.id === id)!)
+    const aliases = Array.from({ length: 20 }, (_, i) => ({ text: `Mar${i}`, kind: 'alias' as const }))
+    const crowded = buildIndex([{ ...mara, aliases }, { ...tobin, aliases: [{ text: 'Marlow the Patient', kind: 'alias' }] }])
+    const found = suggest(crowded, 'Mar')
+    expect(found).toHaveLength(10)
+    expect(found.at(-1)!.entry.id).toBe('tobin')
+  })
+})
+
 describe('@ search', () => {
-  const search = (t: string) => searchNames(index, readAtQuery(t)!, 'en').map((s) => s.entry.id)
+  const search = (t: string) => [...new Set(searchNames(index, readAtQuery(t)!, 'en').map((s) => s.entry.id))]
+  const wordings = (t: string) => searchNames(index, readAtQuery(t)!, 'en').map((s) => s.name)
+  it('offers every name that fits, closest first', () => {
+    expect(wordings('ask @mara').slice(0, 2)).toEqual(['Mara', 'Mara Venn'])
+    expect(wordings('问@玛拉')).toEqual(['玛拉', '玛拉·文恩'])
+  })
+  it('offers only main names before anything is typed', () => {
+    const all = searchNames(index, readAtQuery('ask @')!, 'en')
+    expect(new Set(all.map((s) => s.entry.id)).size).toBe(all.length)
+  })
+  it('lists each entry once where an entry is being chosen', () => {
+    const found = searchEntries(index, 'mara', 'en', 7).map((s) => s.entry.id)
+    expect(found[0]).toBe('mara')
+    expect(new Set(found).size).toBe(found.length)
+  })
   it('finds text anywhere in a name', () => {
     expect(search('ask @lamps')).toEqual(expect.arrayContaining(['order', 'blackout']))
     expect(search('问＠卫队')).toEqual(['watch'])

@@ -4,7 +4,7 @@ import { formatDate, parseDate, type WorldDate } from '../data/dates'
 import { momentText } from '../data/derive'
 import type { ClassId } from '../data/taxonomy'
 import { classOf, mainName, typeName, type Entry, type Moment } from '../data/types'
-import { searchNames } from '../linking/match'
+import { searchEntries } from '../linking/match'
 import { Combobox, type Option } from './Combobox'
 import { useCanon } from './context'
 import { Icon } from './Icon'
@@ -24,7 +24,7 @@ export function EntryPicker({ label, placeholder, classes, createIn = classes, e
   const { store, world, lang } = useCanon()
   const options = (query: string): Option[] => {
     const index = store.index.filter((n) => !exclude.includes(n.entry.id) && classes.includes(classOf(world, n.entry)!))
-    const found = searchNames(index, { query, length: 0 }, lang, 7)
+    const found = searchEntries(index, query, lang, 7)
     const list: Option[] = found.map((s) => ({
       key: s.entry.id,
       label: mainName(s.entry, lang),
@@ -120,7 +120,7 @@ export function MomentField({ label, value, onChange }: { label: string; value: 
   }
   const options = (query: string): Option[] => {
     const date = parseDate(query, world.calendars)
-    const events = searchNames(store.index.filter((n) => classOf(world, n.entry) === 'event'), { query, length: 0 }, lang, 6)
+    const events = searchEntries(store.index.filter((n) => classOf(world, n.entry) === 'event'), query, lang, 6)
     return [
       ...(date ? [{ key: 'date', label: formatDate(date, world.calendars), hint: t('Date'), pick: () => onChange({ date }) }] : []),
       ...events.map((s) => ({
