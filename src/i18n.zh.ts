@@ -434,6 +434,16 @@ export const ZH: Record<string, string> = {
   'Things that can be made, owned and used.': '可以被制造、拥有和使用的东西。',
   'Never act. Other entries refer to them.': '从不行动，由其他条目提及。',
   'What happens, when, and to whom.': '发生了什么、何时发生、涉及谁。',
+
+  // The bar above a text.
+  'Text format': '文字格式',
+  Heading: '标题',
+  Subheading: '小标题',
+  Bold: '粗体',
+  Italic: '斜体',
+  'Bulleted list': '项目符号列表',
+  'Numbered list': '编号列表',
+  Quotation: '引用',
 }
 
 /**

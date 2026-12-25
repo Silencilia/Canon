@@ -29,6 +29,7 @@ Events stand apart. They have a time and join the entries that take part. Relati
 
 ## Writing and linking
 
+- The bar above a text makes headings, subheadings, bold, italic, lists and quotations. Hovering over a button shows its keys. Markdown works too while typing: `# `, `- `, `1. `, `> `, `**bold**` and `*italic*`. Texts are stored as the editor's own JSON, not as Markdown.
 - Stored names are offered as they are typed, and Tab links them. `@` searches every entry.
 - To make an entry or event without leaving the text, type `@` and its new name and choose what it is. Or select words that are already there, then right-click them or press Ctrl+K (⌘K on a Mac). Either way the words become a link, and one **Undo** takes back both the entry and the link.
 - A dashed link, or a dashed circle in a list, stands for something that is still only a name. It goes away once a summary or text is written, in either language.
@@ -91,7 +92,7 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
 - `src/ai` prepares a text for translation and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
-- `src/editor` holds the text editor, the dropdown and the link itself. `options.ts` decides what the dropdown offers.
+- `src/editor` holds the text editor, the bar above it, the dropdown and the link itself. `options.ts` decides what the dropdown offers.
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
 - `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book on the sign-in page.
 

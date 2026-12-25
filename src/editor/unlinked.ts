@@ -20,7 +20,7 @@ export function linkAll(editor: Editor, names: FoundName[], lang: Lang) {
   // Last first, so that earlier positions stay correct.
   for (const f of [...names].sort((a, b) => b.from - a.from)) {
     const written = doc.textBetween(f.from, f.to)
-    tr.replaceWith(f.from, f.to, schema.nodes.entryLink.create(linkAttrs(textIn(f.entry, lang).title, f.entry.id, written)))
+    tr.replaceWith(f.from, f.to, schema.nodes.entryLink.create(linkAttrs(textIn(f.entry, lang).title, f.entry.id, written), null, doc.nodeAt(f.from)?.marks))
   }
   editor.view.dispatch(tr)
 }

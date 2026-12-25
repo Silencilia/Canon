@@ -9,6 +9,7 @@ import { textIn, shown, type Lang } from '../data/text'
 import { mainName, typeName, type Entry } from '../data/types'
 import type { Suggestion } from '../linking/match'
 import { EntryLink, linkAttrs } from './entryLink'
+import { FormatBar } from './FormatBar'
 import { createOptions, optionsForSelection, optionsWhileTyping, readSelection, type Option } from './options'
 import { SuggestPlugin, type SuggestHandlers } from './suggestPlugin'
 import { findUnlinked, linkAll } from './unlinked'
@@ -109,7 +110,12 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
     {
       extensions: [StarterKit.configure({ link: false }), EntryLink.configure({ store, lang }), SuggestPlugin.configure({ handlers })],
       content: body ?? '',
-      editorProps: { attributes: { class: 'prose', 'aria-label': label, lang, spellcheck: 'false' } },
+      editorProps: {
+        attributes: { class: 'prose', 'aria-label': label, lang, spellcheck: 'false' },
+        // Keeps the line being written out from under the format bar.
+        scrollThreshold: { top: 46, bottom: 5, left: 0, right: 0 },
+        scrollMargin: { top: 60, bottom: 5, left: 0, right: 0 },
+      },
       onUpdate: ({ editor }) => onBodyRef.current(editor.getJSON()),
     },
     [docId],
@@ -130,12 +136,16 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
       document.execCommand(option.command)
       return
     }
-    const link = (target: Entry, label: string, length: number) =>
-      editor
+    const link = (target: Entry, label: string, length: number) => {
+      const start = from.cursor - length
+      // The link takes over the bold or italic of the words it replaces.
+      const marks = editor.state.doc.nodeAt(start)?.marks.map((m) => m.toJSON())
+      return editor
         .chain()
         .focus()
-        .insertContentAt({ from: from.cursor - length, to: from.cursor }, { type: 'entryLink', attrs: linkAttrs(textIn(target, lang).title, target.id, label) })
+        .insertContentAt({ from: start, to: from.cursor }, { type: 'entryLink', attrs: linkAttrs(textIn(target, lang).title, target.id, label), marks })
         .run()
+    }
     if (option.kind === 'entry') return link(option.suggestion.entry, option.suggestion.name, option.suggestion.length)
 
     const { name, classId } = option
@@ -158,6 +168,7 @@ export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, on
 
   return (
     <div className="writing">
+      {editor && <FormatBar editor={editor} />}
       {placeholder && editor?.isEmpty && <p className="placeholder">{placeholder}</p>}
       <EditorContent
         editor={editor}
