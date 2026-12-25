@@ -2,8 +2,13 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import type { CodexStore } from '../data/store'
 import { LANGS, type Lang } from '../data/text'
 
-export type View = 'entries' | 'events' | 'timeline' | 'relations' | 'story' | 'settings'
-export const VIEWS: View[] = ['entries', 'events', 'timeline', 'relations', 'story', 'settings']
+/** The pages of the open world, which share its side bar. */
+export const WORLD_VIEWS = ['entries', 'events', 'timeline', 'relations', 'story', 'settings'] as const
+/** The first page, and the settings opened from there. */
+const OUTER_VIEWS = ['home', 'home-settings'] as const
+export type WorldView = (typeof WORLD_VIEWS)[number]
+export type View = WorldView | (typeof OUTER_VIEWS)[number]
+export const inWorld = (view: View): view is WorldView => WORLD_VIEWS.some((v) => v === view)
 
 /**
  * What the systems share as the user moves between them: the selected
@@ -37,7 +42,7 @@ export function useCanon() {
 
 function readHash(): Place {
   const [view, entryId, sceneId] = location.hash.slice(1).split('/').map(decodeURIComponent)
-  return { view: VIEWS.find((v) => v === view) ?? 'entries', entryId: entryId || undefined, sceneId: sceneId || undefined }
+  return { view: [...WORLD_VIEWS, ...OUTER_VIEWS].find((v) => v === view) ?? 'home', entryId: entryId || undefined, sceneId: sceneId || undefined }
 }
 
 /** Keeps the place in the address, so the Back button works across all of them. */

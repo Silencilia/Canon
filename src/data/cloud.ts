@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { t } from '../i18n'
 import { cloudAi } from '../ai/service'
 import { migrate } from './migrate'
-import type { Repository } from './repository'
+import { sameWorld, type Repository, type WorldInfo } from './repository'
 import { changesBetween, worldFromRows } from './rows'
 import { storedSample } from './sample'
 import type { World } from './types'
@@ -33,7 +33,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
   }
   const send = async (world: World) => {
     const before = saved?.world.id === world.id ? saved : null
-    if (before?.world === world) return
+    if (before && sameWorld(before.world, world)) return
     const { data, error } = await client.rpc('save_world', {
       p_id: world.id,
       p_name: world.name,
@@ -61,10 +61,10 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
     localStorage.setItem(OPEN_KEY, id)
     return saved.world
   }
-  const worlds = async () => {
-    const { data, error } = await client.from('worlds').select('id, name').order('updated_at', { ascending: false })
+  const worlds = async (): Promise<WorldInfo[]> => {
+    const { data, error } = await client.from('worlds').select('id, name, updated_at').order('updated_at', { ascending: false })
     fail(error)
-    return data ?? []
+    return (data ?? []).map((w) => ({ id: w.id, name: w.name, changedAt: w.updated_at }))
   }
 
   /** Changes left over from a window that closed before they were sent. */

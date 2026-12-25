@@ -65,7 +65,9 @@ The app then asks for a sign-in, and each account sees only its own worlds.
 
 ### Moving a world
 
-Click the world's name, then **Export**, for one JSON file with the whole world and its pictures. **Import a file** adds the world in it beside the others, with a new id, and never replaces one. Files from earlier versions of Canon can be imported too.
+Canon opens on a page with every world, where worlds are added, imported and deleted. **Canon** at the top of the side bar leads back there.
+
+Inside a world, click its name at the bottom of the side bar, then **Export**, for one JSON file with the whole world and its pictures. **Import a file**, on the first page, adds the world in it beside the others, with a new id, and never replaces one. Files from earlier versions of Canon can be imported too.
 
 The file is a world as `src/data/types.ts` describes it, plus `images`, which holds each picture as a data URL under its id. It may be written by hand or by another program. Only `version` and `entries` are required, missing lists get their usual contents, and references that lead nowhere are left out and counted.
 
@@ -85,6 +87,6 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
 - `src/editor` holds the text editor, the dropdown and the link itself.
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
-- `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book inside the app.
+- `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book on the sign-in page.
 
 `src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts` and its pictures in `sampleArt`. A test checks that it uses every type and field. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.
