@@ -1,5 +1,7 @@
 import { formatDate, toAxis, type AxisRange, type WorldDate } from './dates'
+import { t } from '../i18n'
 import { linkedIds } from './links'
+import type { Lang } from './text'
 import { classOf, mainName, type Chapter, type Entry, type Moment, type Relation, type Scene, type World } from './types'
 
 /**
@@ -89,10 +91,10 @@ export function existsAt(entry: Entry, axis: number | null, world: World): boole
   return (from === null || from <= axis) && (to === null || to > axis)
 }
 
-export function momentText(moment: Moment, world: World): string {
+export function momentText(moment: Moment, world: World, lang: Lang): string {
   if ('date' in moment) return formatDate(moment.date, world.calendars)
   const event = findEntry(world, moment.eventId)
-  return event ? mainName(event) : 'a deleted event'
+  return event ? mainName(event, lang) : t('a deleted event')
 }
 
 export const relationsOf = (world: World, id: string) => world.relations.filter((r) => r.from === id || r.to === id)
@@ -136,7 +138,7 @@ export function sceneDate(scene: Scene, world: World): WorldDate | undefined {
 
 /** Characters in a scene: the point of view, plus every character its text links to. */
 export function castOf(scene: Scene, world: World): Entry[] {
-  const ids = linkedIds(scene.body)
+  const ids = linkedIds(scene.texts)
   if (scene.povId) ids.add(scene.povId)
   return world.entries.filter((e) => classOf(world, e) === 'character' && ids.has(e.id))
 }
@@ -144,7 +146,7 @@ export function castOf(scene: Scene, world: World): Entry[] {
 /** Scenes an entry appears in, in any role. */
 export function scenesWith(world: World, id: string): PlacedScene[] {
   return allScenes(world).filter(
-    ({ scene }) => scene.povId === id || scene.placeId === id || scene.eventIds.includes(id) || linkedIds(scene.body).has(id),
+    ({ scene }) => scene.povId === id || scene.placeId === id || scene.eventIds.includes(id) || linkedIds(scene.texts).has(id),
   )
 }
 
@@ -164,21 +166,23 @@ export function timeJump(scenes: PlacedScene[], position: number, world: World):
 }
 
 /** Places where the scene contradicts the rest of the world. Vague dates get the benefit of the doubt. */
-export function continuityIssues(scene: Scene, world: World): string[] {
+export function continuityIssues(scene: Scene, world: World, lang: Lang): string[] {
   const at = sceneRange(scene, world)
   if (!at) return []
   const present = [...castOf(scene, world)]
   const place = findEntry(world, scene.placeId)
   if (place) present.push(place)
   return present.flatMap((entry) => {
-    const name = mainName(entry)
+    const name = mainName(entry, lang)
     const { from, to } = entrySpan(entry, world)
     const person = classOf(world, entry) === 'character'
     if (from !== null && at.to <= from) {
-      return [`${name} ${person ? 'is not born' : 'does not exist'} until ${formatDate(entry.start!, world.calendars)}.`]
+      const date = formatDate(entry.start!, world.calendars)
+      return [person ? t('{name} is not born until {date}.', { name, date }) : t('{name} does not exist until {date}.', { name, date })]
     }
     if (to !== null && at.from >= to) {
-      return [`${name} ${person ? 'died' : 'ended'} in ${formatDate(entry.end!, world.calendars)}, before this scene.`]
+      const date = formatDate(entry.end!, world.calendars)
+      return [person ? t('{name} died in {date}, before this scene.', { name, date }) : t('{name} ended in {date}, before this scene.', { name, date })]
     }
     return []
   })

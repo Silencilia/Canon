@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { useState } from 'react'
 import type { Root } from 'react-dom/client'
@@ -40,7 +41,7 @@ function SignIn({ client }: { client: SupabaseClient }) {
     if (error) setMessage({ bad: true, text: error.message })
     else if (!data.session) {
       setCreating(false)
-      setMessage({ bad: false, text: `Open the link sent to ${email}, then sign in here.` })
+      setMessage({ bad: false, text: t('Open the link sent to {name}, then sign in here.', { name: email }) })
     }
   }
   return (
@@ -51,18 +52,18 @@ function SignIn({ client }: { client: SupabaseClient }) {
           void submit(new FormData(e.currentTarget))
         }}
       >
-        <h1>Canon</h1>
+        <h1>{t('Canon')}</h1>
         <label>
-          Email
+          {t('Email')}
           <input name="email" type="email" autoComplete="email" required autoFocus />
         </label>
         <label>
-          Password
+          {t('Password')}
           <input name="password" type="password" autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : undefined} required />
         </label>
-        <button type="submit" disabled={busy}>{creating ? 'Create account' : 'Sign in'}</button>
+        <button type="submit" disabled={busy}>{creating ? t('Create account') : t('Sign in')}</button>
         <button type="button" className="text" onClick={() => setCreating(!creating)}>
-          {creating ? 'Sign in to an existing account' : 'Create an account'}
+          {creating ? t('Sign in to an existing account') : t('Create an account')}
         </button>
         {message && <p role="status" className={message.bad ? 'error' : undefined}>{message.text}</p>}
       </form>

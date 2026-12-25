@@ -1,17 +1,20 @@
+import { appLang, setAppLang, t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CodexStore } from '../data/store'
+import type { Lang } from '../data/text'
 import { classOf } from '../data/types'
 import { CanonContext, useCanon, usePlace, VIEWS, type View } from './context'
 import { EntriesView, EventsView } from './EntriesView'
 import { Icon } from './Icon'
 import { LinkPreview } from './LinkPreview'
 import { RelationsView } from './RelationsView'
+import { SettingsView } from './SettingsView'
 import { StoryView } from './StoryView'
 import { TimelineView } from './TimelineView'
 import { Worlds } from './Worlds'
 
-const TITLES = { entries: 'Entries', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story' }
-const SCREENS = { entries: EntriesView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView }
+const TITLES = { entries: 'Entries', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story', settings: 'Settings' }
+const SCREENS = { entries: EntriesView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView, settings: SettingsView }
 
 export function App({ store }: { store: CodexStore }) {
   const [place, go] = usePlace()
@@ -27,11 +30,29 @@ export function App({ store }: { store: CodexStore }) {
   const shown = store.get(place.entryId)
   const onPage = place.view === 'entries' || place.view === 'events'
   const view: View = onPage && shown ? (classOf(store.world, shown) === 'event' ? 'events' : 'entries') : place.view
-  const canon = useMemo(() => ({ store, place: { ...place, view }, go, asOf, setAsOf }), [store, place, view, asOf])
+  const [language, setLanguage] = useState(appLang)
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
+  }, [language])
+  const canon = useMemo(
+    () => ({
+      store,
+      place: { ...place, view },
+      go,
+      asOf,
+      setAsOf,
+      setAppLang: (lang: Lang) => {
+        setAppLang(lang)
+        setLanguage(lang)
+      },
+    }),
+    [store, place, view, asOf],
+  )
   const Screen = SCREENS[view]
   return (
     <CanonContext value={canon}>
-      <div className="layout">
+      {/* The words on the screen are looked up as it is drawn, so a new language draws all of it again. */}
+      <div className="layout" key={language}>
         <Rail />
         <Screen />
       </div>
@@ -53,18 +74,20 @@ function Rail() {
     const elsewhere = (view === 'entries' || view === 'events') && kind !== view
     go(elsewhere ? { view, entryId: store.get(last.current[view])?.id } : { view })
   }
+  const tab = (v: View) => (
+    <button key={v} aria-current={place.view === v ? 'page' : undefined} onClick={() => open(v)}>
+      <Icon name={v} size={22} />
+      {t(TITLES[v])}
+    </button>
+  )
   return (
-    <nav className="rail" aria-label="Systems">
-      <strong className="wordmark">Canon</strong>
-      {VIEWS.map((v) => (
-        <button key={v} aria-current={place.view === v ? 'page' : undefined} onClick={() => open(v)}>
-          <Icon name={v} size={22} />
-          {TITLES[v]}
-        </button>
-      ))}
+    <nav className="rail" aria-label={t('Systems')}>
+      <strong className="wordmark">{t('Canon')}</strong>
+      {VIEWS.filter((v) => v !== 'settings').map(tab)}
       <span className="spacer" />
-      <button className="minor" title="Rename, switch, add and back up worlds" onClick={() => setWorlds(true)}>
-        <span className="world-name">{world.name || 'Untitled world'}</span>
+      {tab('settings')}
+      <button className="minor" title={t('Rename, switch, add and back up worlds')} onClick={() => setWorlds(true)}>
+        <span className="world-name">{world.name || t('Untitled world')}</span>
       </button>
       {worlds && <Worlds onClose={() => setWorlds(false)} />}
     </nav>
@@ -82,11 +105,11 @@ function Notices() {
   }, [undo])
   return (
     <div className="notices" role="status">
-      {store.saveError && <p className="bad">Your last changes are not saved: {store.saveError}</p>}
+      {store.saveError && <p className="bad">{t('Your last changes are not saved:')} {store.saveError}</p>}
       {undo && undo !== hidden && (
         <p>
           {undo.label}
-          <button className="text" onClick={() => store.undoLast()}>Undo</button>
+          <button className="text" onClick={() => store.undoLast()}>{t('Undo')}</button>
         </p>
       )}
     </div>

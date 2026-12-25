@@ -1,13 +1,25 @@
+import { known, t } from '../i18n'
 import { buildIndex, type IndexedName } from '../linking/match'
 import { convertDate, withoutCalendar, type WorldDate } from './dates'
 import { withoutRelationType } from './relationKinds'
 import type { Repository } from './repository'
 import type { ClassId, EntryTypeDef } from './taxonomy'
-import { inListOrder } from './types'
-import type { Chapter, Entry, Folder, Moment, Relation, Scene, World } from './types'
+import { chapterName } from './sample'
+import { langOf, newTexts, textIn, withText, type Lang, type Text } from './text'
+import { inListOrder, titleOf } from './types'
+import type { Chapter, Entry, Folder, Moment, Relation, Scene, Storyline, World } from './types'
+
+/** What new things are called until the user names them, in the language they are made in. */
+export const NEW: Record<'entry' | 'event' | 'scene' | 'storyline', Record<Lang, string>> = {
+  entry: { en: 'New entry', zh: '新条目' },
+  event: { en: 'New event', zh: '新事件' },
+  scene: { en: 'New scene', zh: '新场景' },
+  storyline: { en: 'New storyline', zh: '新故事线' },
+}
+/** Still has the name it was given when it was made, so typing should replace it. */
+export const isNew = (title: string) => Object.values(NEW).some((names) => Object.values(names).includes(title))
 
 type Patch<T> = Partial<Omit<T, 'id'>>
-/** The parts of the world that are lists of things with an id. */
 /** The list with one item put before another, or at the end. */
 function moved<T extends { id: string }>(list: T[], id: string, beforeId?: string): T[] {
   const rest = list.filter((x) => x.id !== id)
@@ -23,8 +35,11 @@ export function foldersWithin(world: World, id: string): Set<string> {
   return found
 }
 
+/** The parts of the world that are lists of things with an id. */
 type ListKey = 'entries' | 'types' | 'folders' | 'calendars' | 'relationFamilies' | 'relationTypes' | 'relations' | 'storylines' | 'chapters' | 'scenes'
 type Item<K extends ListKey> = World[K][number]
+/** The lists of things that are written in several languages. */
+export type WrittenKey = 'entries' | 'storylines' | 'chapters' | 'scenes'
 
 /** Holds the world in memory, so that suggestions never wait on storage. */
 export class CodexStore {
@@ -42,6 +57,8 @@ export class CodexStore {
   constructor(
     readonly repository: Repository,
     public world: World,
+    /** The language being written in, which is also the one names are shown in. */
+    public lang: Lang = 'en',
   ) {
     this.reindex()
   }
@@ -52,6 +69,11 @@ export class CodexStore {
   }
 
   snapshot = () => this.world
+
+  setLang(lang: Lang) {
+    this.lang = lang
+    this.redraw()
+  }
 
   get(id: string | undefined): Entry | undefined {
     return id === undefined ? undefined : this.byId.get(id)
@@ -91,15 +113,61 @@ export class CodexStore {
     this.patch('entries', id, patch)
   }
 
+  /** Changes what is written about something in one language, and leaves every other language alone. */
+  write(key: WrittenKey, id: string, patch: Partial<Text>, lang = this.lang) {
+    this.change((w) => ({ ...w, [key]: w[key].map((x) => (x.id === id ? { ...x, texts: withText(x.texts, lang, patch) } : x)) }))
+  }
+
+  /** Several texts at once, as one step to undo. Editors that are open load the new text. */
+  writeAll(texts: { target: { key: WrittenKey; id: string }; patch: Partial<Text> }[], lang: Lang, undoLabel: string) {
+    this.generation++
+    this.change((w) => {
+      const next = { ...w }
+      for (const { target, patch } of texts) {
+        const { key, id } = target
+        const list = next[key] as Entry[]
+        ;(next[key] as Entry[]) = list.map((x) => {
+          if (x.id !== id) return x
+          const texts = withText(x.texts, lang, patch)
+          // A name that became the main one is no longer one of the others.
+          return key === 'entries' && patch.title ? { ...x, texts, aliases: x.aliases.filter((a) => a.text !== patch.title) } : { ...x, texts }
+        })
+      }
+      return next
+    }, undoLabel)
+  }
+
   /** The type a new entry of a class gets when the user has not chosen one. */
   firstType(classId: ClassId): string {
     return this.world.types.find((t) => t.classId === classId)!.id
   }
 
   createEntry(name: string, typeId = this.firstType('idea'), more: Patch<Entry> = {}): Entry {
-    const entry: Entry = { id: crypto.randomUUID(), typeId, names: [{ text: name, kind: 'main' }], summary: '', body: null, ...more }
+    // A Chinese name is Chinese, even when it is first typed in an English text.
+    const lang = langOf(name) === 'zh' ? 'zh' : this.lang
+    const entry: Entry = { id: crypto.randomUUID(), typeId, texts: newTexts(lang, name), aliases: [], ...more }
     this.add('entries', entry)
     return entry
+  }
+
+  /** An entry the user has not named yet. */
+  createBlank(typeId: string, more: Patch<Entry> = {}): Entry {
+    const kind = this.world.types.find((x) => x.id === typeId)?.classId === 'event' ? 'event' : 'entry'
+    const entry: Entry = { id: crypto.randomUUID(), typeId, texts: newTexts(this.lang, NEW[kind][this.lang]), aliases: [], ...more }
+    this.add('entries', entry)
+    return entry
+  }
+
+  /** Makes one of an entry's other names its main name in a language. */
+  promoteAlias(id: string, alias: string, lang = this.lang) {
+    const entry = this.get(id)
+    if (!entry) return
+    const old = textIn(entry, lang).title.trim()
+    const rest = entry.aliases.filter((a) => a.text !== alias)
+    this.updateEntry(id, {
+      texts: withText(entry.texts, lang, { title: alias }),
+      aliases: old && old !== alias ? [{ text: old, kind: 'alias' }, ...rest] : rest,
+    })
   }
 
   deleteEntry(id: string, label: string) {
@@ -133,7 +201,7 @@ export class CodexStore {
     this.change((w) => {
       const entry = w.entries.find((e) => e.id === id)
       if (!entry) return w
-      const list = w.entries.filter((e) => e.id !== id && e.typeId === typeId && e.folderId === folderId).sort(inListOrder)
+      const list = w.entries.filter((e) => e.id !== id && e.typeId === typeId && e.folderId === folderId).sort(inListOrder(this.lang))
       const found = list.findIndex((e) => e.id === beforeId)
       const at = found < 0 ? list.length : found
       const [before, after] = [list[at - 1]?.order, list[at]?.order]
@@ -150,7 +218,7 @@ export class CodexStore {
   sortByName(typeId: string, folderId?: string) {
     this.change(
       (w) => ({ ...w, entries: w.entries.map((e) => (e.typeId === typeId && e.folderId === folderId && e.order !== undefined ? { ...e, order: undefined } : e)) }),
-      'Sorted by name.',
+      t('Sorted by name.'),
     )
   }
 
@@ -172,11 +240,11 @@ export class CodexStore {
       // A place in the old list says nothing about the new one.
       const loose = (e: Entry) => (e.typeId === type.id && !e.folderId ? { ...e, order: undefined } : e)
       return { ...w, types: w.types.filter((t) => t.id !== type.id), entries: w.entries.map(loose).map(move), folders: w.folders.map(move) }
-    }, `Removed the type ${type.name}.`)
+    }, t('Removed the type {name}.', { name: known(type.name) }))
   }
 
   createFolder(typeId: string, parentId?: string): Folder {
-    const folder: Folder = { id: crypto.randomUUID(), typeId, name: 'New folder', ...(parentId && { parentId }) }
+    const folder: Folder = { id: crypto.randomUUID(), typeId, name: t('New folder'), ...(parentId && { parentId }) }
     this.add('folders', folder)
     return folder
   }
@@ -204,7 +272,7 @@ export class CodexStore {
         folders: w.folders.filter((f) => f.id !== folder.id).map((f) => (f.parentId === folder.id ? { ...f, parentId: up } : f)),
         entries: w.entries.map((e) => (e.folderId === folder.id ? { ...e, folderId: up, order: undefined } : e)),
       }),
-      `Removed the folder ${folder.name}. Its entries are kept.`,
+      t('Removed the folder {name}. Its entries are kept.', { name: folder.name }),
     )
   }
 
@@ -221,13 +289,13 @@ export class CodexStore {
         relations: w.relations.map((r) => (r.start || r.end ? { ...r, start: moment(r.start), end: moment(r.end) } : r)),
         scenes: w.scenes.map((s) => (s.date ? { ...s, date: date(s.date) } : s)),
       }
-    }, `Removed ${name || 'the calendar'}. Its dates are now in the other calendar.`)
+    }, t('Removed {name}. Its dates are now in the other calendar.', { name: name || t('the calendar') }))
   }
 
   /** Removes a relation type. Its relations change to another type, or go with it. */
   deleteRelationType(id: string, moveTo?: string) {
     const type = this.world.relationTypes.find((t) => t.id === id)!
-    this.change((w) => withoutRelationType(w, id, moveTo), `Removed “${type.forward}”.`)
+    this.change((w) => withoutRelationType(w, id, moveTo), t('Removed “{name}”.', { name: known(type.forward) }))
   }
 
   async openWorld(id: string) {
@@ -241,14 +309,22 @@ export class CodexStore {
     await this.flush()
   }
 
-  createChapter(storylineId: string, title: string): Chapter {
-    const chapter: Chapter = { id: crypto.randomUUID(), storylineId, title }
+  createStoryline(): Storyline {
+    const storyline: Storyline = { id: crypto.randomUUID(), texts: newTexts(this.lang, NEW.storyline[this.lang]) }
+    const chapter: Chapter = { id: crypto.randomUUID(), storylineId: storyline.id, texts: newTexts(this.lang, chapterName(1, this.lang)) }
+    this.change((w) => ({ ...w, storylines: [...w.storylines, storyline], chapters: [...w.chapters, chapter] }))
+    return storyline
+  }
+
+  createChapter(storylineId: string): Chapter {
+    const number = this.world.chapters.filter((c) => c.storylineId === storylineId).length + 1
+    const chapter: Chapter = { id: crypto.randomUUID(), storylineId, texts: newTexts(this.lang, chapterName(number, this.lang)) }
     this.add('chapters', chapter)
     return chapter
   }
 
   createScene(chapterId: string, more: Patch<Scene> = {}): Scene {
-    const scene: Scene = { id: crypto.randomUUID(), chapterId, title: 'New scene', body: null, status: 'Idea', eventIds: [], ...more }
+    const scene: Scene = { id: crypto.randomUUID(), chapterId, texts: newTexts(this.lang, NEW.scene[this.lang]), status: 'Idea', eventIds: [], ...more }
     this.add('scenes', scene)
     return scene
   }
@@ -266,13 +342,13 @@ export class CodexStore {
   }
 
   deleteScene(scene: Scene) {
-    this.change((w) => ({ ...w, scenes: w.scenes.filter((s) => s.id !== scene.id) }), `Deleted the scene ${scene.title}.`)
+    this.change((w) => ({ ...w, scenes: w.scenes.filter((s) => s.id !== scene.id) }), t('Deleted the scene {name}.', { name: titleOf(scene, this.lang) }))
   }
 
   deleteChapter(chapter: Chapter) {
     this.change(
       (w) => ({ ...w, chapters: w.chapters.filter((c) => c.id !== chapter.id), scenes: w.scenes.filter((s) => s.chapterId !== chapter.id) }),
-      `Deleted ${chapter.title} and its scenes.`,
+      t('Deleted {name} and its scenes.', { name: titleOf(chapter, this.lang) }),
     )
   }
 
@@ -307,8 +383,7 @@ export class CodexStore {
     }
     if (error !== this.saveError) {
       this.saveError = error
-      this.world = { ...this.world }
-      this.emit()
+      this.redraw()
     }
   }
 
@@ -320,6 +395,12 @@ export class CodexStore {
   private reindex() {
     this.byId = new Map(this.world.entries.map((e) => [e.id, e]))
     this.index = buildIndex(this.world.entries)
+  }
+
+  /** Shows the same world again, after something beside it changed. */
+  private redraw() {
+    this.world = { ...this.world }
+    this.emit()
   }
 
   private emit() {

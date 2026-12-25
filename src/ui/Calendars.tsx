@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { daysOf, dependents, epochs, yearAt, type Calendar } from '../data/dates'
 import { useCanon } from './context'
@@ -8,20 +9,20 @@ export function Calendars({ shownIn, onShowIn }: { shownIn: string; onShowIn(id:
   const { calendars } = world
   const add = () => {
     const main = calendars.find((c) => !c.anchor) ?? calendars[0]
-    store.add('calendars', { id: crypto.randomUUID(), name: 'New calendar', abbr: freeAbbr(calendars), aliases: [], anchor: { calendarId: main.id, year: 1, own: 1 }, yearLength: 1, months: 12 })
+    store.add('calendars', { id: crypto.randomUUID(), name: t('New calendar'), abbr: freeAbbr(calendars), aliases: [], anchor: { calendarId: main.id, year: 1, own: 1 }, yearLength: 1, months: 12 })
   }
   return (
-    <section className="calendars" aria-label="Calendars">
+    <section className="calendars" aria-label={t('Calendars')}>
       {calendars.map((c) => (
         <CalendarCard key={c.id} calendar={c} />
       ))}
       <p>
-        <button onClick={add}>New calendar</button>
+        <button onClick={add}>{t('New calendar')}</button>
         {calendars.length > 1 && (
           <label>
-            Show years in{' '}
+            {t('Show years in')}{' '}
             <select value={shownIn} onChange={(e) => onShowIn(e.target.value)}>
-              <option value="">the calendar in use at the time</option>
+              <option value="">{t('the calendar in use at the time')}</option>
               {calendars.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
@@ -53,36 +54,36 @@ function CalendarCard({ calendar: c }: { calendar: Calendar }) {
   return (
     <div className="calendar">
       <label>
-        Name
+        {t('Name')}
         <input value={c.name} onChange={(e) => patch({ name: e.target.value })} />
       </label>
       <label>
-        Short form
+        {t('Short form')}
         <input className="short" value={c.abbr} aria-invalid={clash || !c.abbr.trim() || undefined} onChange={(e) => patch({ abbr: e.target.value })} />
       </label>
       <label>
-        Also written
-        <TextList value={c.aliases} label={`Other ways to write ${c.name}`} onChange={(aliases) => patch({ aliases })} />
+        {t('Also written')}
+        <TextList value={c.aliases} label={t('Other ways to write {name}', { name: c.name })} onChange={(aliases) => patch({ aliases })} />
       </label>
       <label>
-        Months
-        <NumberBox label={`Months in a year of ${c.name}`} value={c.months} min={1} onChange={(months) => patch({ months, monthDays: c.monthDays && Array.from({ length: months }, (_, i) => c.monthDays![i] ?? c.monthDays!.at(-1)!) })} />
+        {t('Months')}
+        <NumberBox label={t('Months in a year of {name}', { name: c.name })} value={c.months} min={1} onChange={(months) => patch({ months, monthDays: c.monthDays && Array.from({ length: months }, (_, i) => c.monthDays![i] ?? c.monthDays!.at(-1)!) })} />
       </label>
       <label>
-        Days in each
+        {t('Days in each')}
         <MonthDays calendar={c} onChange={(monthDays) => patch({ monthDays })} />
       </label>
       <label>
-        Month names
-        <TextList value={c.monthNames ?? []} label={`Names of the months of ${c.name}`} onChange={(names) => patch({ monthNames: names.length ? names : undefined })} />
+        {t('Month names')}
+        <TextList value={c.monthNames ?? []} label={t('Names of the months of {name}', { name: c.name })} onChange={(names) => patch({ monthNames: names.length ? names : undefined })} />
       </label>
       {base ? (
         <>
           <span className="link-line">
-            Year <NumberBox label={`Year of ${c.name}`} value={c.anchor!.own} onChange={(own) => anchor({ own })} />
-            is year <NumberBox label={`Matching year of ${base.name}`} value={c.anchor!.year} onChange={(year) => anchor({ year })} />
-            of{' '}
-            <select aria-label={`Calendar that ${c.name} is linked to`} value={base.id} onChange={(e) => {
+            {t('Year')} <NumberBox label={t('Year of {name}', { name: c.name })} value={c.anchor!.own} onChange={(own) => anchor({ own })} />
+            {t('is year')} <NumberBox label={t('Matching year of {name}', { name: base.name })} value={c.anchor!.year} onChange={(year) => anchor({ year })} />
+            {t('of')}{' '}
+            <select aria-label={t('Calendar that {name} is linked to', { name: c.name })} value={base.id} onChange={(e) => {
               // Moving the link to another calendar keeps this one where it is in time.
               const to = e.target.value
               patch({ anchor: { calendarId: to, own: 1, year: yearAt(epochs(calendars).get(c.id)!, to, calendars) } })
@@ -93,21 +94,21 @@ function CalendarCard({ calendar: c }: { calendar: Calendar }) {
             </select>
           </span>
           <label>
-            Its year lasts
-            <NumberBox label={`Length of a year of ${c.name}`} value={c.yearLength} min={0.01} whole={false} onChange={(yearLength) => patch({ yearLength })} />
-            main years
+            {t('Its year lasts')}
+            <NumberBox label={t('Length of a year of {name}', { name: c.name })} value={c.yearLength} min={0.01} whole={false} onChange={(yearLength) => patch({ yearLength })} />
+            {t('main years')}
           </label>
         </>
       ) : (
-        others.length > 0 && <span className="quiet">Main calendar. The others are placed in time by it.</span>
+        others.length > 0 && <span className="quiet">{t('Main calendar. The others are placed in time by it.')}</span>
       )}
       {others.length > 0 &&
         (moveTo === null ? (
-          <button className="text danger" aria-label={`Remove ${c.name}`} onClick={() => setMoveTo(others[0].id)}>Remove</button>
+          <button className="text danger" aria-label={t('Remove {name}', { name: c.name })} onClick={() => setMoveTo(others[0].id)}>{t('Remove')}</button>
         ) : (
           <span className="link-line">
-            Rewrite its dates in{' '}
-            <select aria-label="Calendar for its dates" value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+            {t('Rewrite its dates in')}{' '}
+            <select aria-label={t('Calendar for its dates')} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
               {others.map((x) => (
                 <option key={x.id} value={x.id}>{x.name}</option>
               ))}
@@ -118,12 +119,12 @@ function CalendarCard({ calendar: c }: { calendar: Calendar }) {
                 setAsOf(null)
               }}
             >
-              Remove calendar
+              {t('Remove calendar')}
             </button>
-            <button className="text" onClick={() => setMoveTo(null)}>Cancel</button>
+            <button className="text" onClick={() => setMoveTo(null)}>{t('Cancel')}</button>
           </span>
         ))}
-      {clash && <small className="error">Another calendar has this short form, so a typed date could mean either.</small>}
+      {clash && <small className="error">{t('Another calendar has this short form, so a typed date could mean either.')}</small>}
       {c.note && <small className="quiet">{c.note}</small>}
     </div>
   )
@@ -163,7 +164,7 @@ function MonthDays({ calendar, onChange }: { calendar: Calendar; onChange(days: 
   return (
     <>
       <input
-        aria-label={`Days in each month of ${calendar.name}`}
+        aria-label={t('Days in each month of {name}', { name: calendar.name })}
         aria-invalid={wrong || undefined}
         value={draft ?? (new Set(days).size === 1 ? days[0] : days.join(', '))}
         onChange={(e) => {
@@ -173,7 +174,7 @@ function MonthDays({ calendar, onChange }: { calendar: Calendar; onChange(days: 
         }}
         onBlur={() => setDraft(null)}
       />
-      {wrong && <small className="error">Write one number for every month, or {calendar.months} numbers with commas between.</small>}
+      {wrong && <small className="error">{t('Write one number for every month, or {n} numbers with commas between.', { n: calendar.months })}</small>}
     </>
   )
 }
@@ -183,7 +184,7 @@ function TextList({ value, label, onChange }: { value: string[]; label: string; 
   return (
     <input
       aria-label={label}
-      placeholder="Separate with commas"
+      placeholder={t('Separate with commas')}
       value={draft ?? value.join(', ')}
       onChange={(e) => {
         setDraft(e.target.value)

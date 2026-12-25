@@ -1,14 +1,16 @@
+import { t } from '../i18n'
 import { useState, type DragEvent } from 'react'
 import { formatDate } from '../data/dates'
 import { castOf, continuityIssues, sceneDate, sceneRange, scenesInOrder, timeJump, type PlacedScene } from '../data/derive'
-import { classOf, mainName, type Chapter, type Scene, type SceneStatus } from '../data/types'
-import { LinkedEditor } from '../editor/EntryEditor'
+import { classOf, mainName, titleOf, type Chapter, type Scene, type SceneStatus } from '../data/types'
 import { useCanon } from './context'
 import { Icon } from './Icon'
+import { Name } from './Name'
+import { BodyField, TitleField, WritingBar } from './Writing'
 import { DateField, EntryChip, EntryPicker } from './pickers'
 
 export function StoryView() {
-  const { store, world, place, go } = useCanon()
+  const { store, world, place, go, lang } = useCanon()
   const open = world.scenes.find((s) => s.id === place.sceneId)
   const [chosenLine, setChosenLine] = useState<string | null>(null)
   const lineOfOpen = world.chapters.find((c) => c.id === open?.chapterId)?.storylineId
@@ -18,34 +20,24 @@ export function StoryView() {
   const scene = open && lineOfOpen === line?.id ? open : scenes[0]?.scene
   const position = scenes.findIndex((s) => s.scene.id === scene?.id)
 
-  const newLine = () => {
-    const storyline = { id: crypto.randomUUID(), title: 'New storyline' }
-    store.change((w) => ({
-      ...w,
-      storylines: [...w.storylines, storyline],
-      chapters: [...w.chapters, { id: crypto.randomUUID(), storylineId: storyline.id, title: 'Chapter 1' }],
-    }))
-    setChosenLine(storyline.id)
-  }
-
   return (
     <div className="story">
-      <nav className="outline" aria-label="Story outline">
+      <nav className="outline" aria-label={t('Story outline')}>
         <div className="lines">
           <select
-            aria-label="Storyline"
+            aria-label={t('Storyline')}
             value={line?.id ?? ''}
             onChange={(e) => setChosenLine(e.target.value)}
           >
             {world.storylines.map((s) => (
-              <option key={s.id} value={s.id}>{s.title}</option>
+              <option key={s.id} value={s.id}>{titleOf(s, lang)}</option>
             ))}
           </select>
-          <button className="text" onClick={newLine}>New storyline</button>
+          <button className="text" onClick={() => setChosenLine(store.createStoryline().id)}>{t('New storyline')}</button>
         </div>
         {line && (
           <>
-            <input className="line-title" aria-label="Storyline name" value={line.title} onChange={(e) => store.patch('storylines', line.id, { title: e.target.value })} />
+            <TitleField of={line} in="storylines" className="line-title" label={t('Storyline name')} />
             <Outline lineId={line.id} scenes={scenes} currentId={scene?.id} onOpen={(sceneId) => { setChosenLine(null); go({ sceneId }) }} />
           </>
         )}
@@ -54,24 +46,17 @@ export function StoryView() {
         <>
           <main className="page" key={scene.id}>
             <article className="scene">
-              <p className="type">Scene {scenes[position]?.number}</p>
-              <input className="title" aria-label="Scene title" value={scene.title} onFocus={(e) => e.target.value === 'New scene' && e.target.select()} onChange={(e) => store.patch('scenes', scene.id, { title: e.target.value })} />
-              <LinkedEditor
-                docId={`${scene.id}-${store.generation}`}
-                label={`Text of ${scene.title}`}
-                placeholder="Write the scene. Characters you link here join its cast."
-                body={scene.body}
-                onBody={(body) => store.patch('scenes', scene.id, { body })}
-                store={store}
-                onOpen={(entryId) => go({ view: 'entries', entryId })}
-              />
+              <WritingBar target={{ key: 'scenes', id: scene.id }} />
+              <p className="type">{t('Scene {number}', { number: scenes[position]?.number ?? '' })}</p>
+              <TitleField of={scene} in="scenes" className="title" label={t('Scene title')} />
+              <BodyField key={lang} of={scene} in="scenes" label={t('Text of {name}', { name: titleOf(scene, lang) })} placeholder={t('Write the scene. Characters you link here join its cast.')} />
             </article>
           </main>
           <SceneDetails scene={scene} />
         </>
       ) : (
         <main className="page">
-          <p className="quiet">Add a scene to start writing.</p>
+          <p className="quiet">{t('Add a scene to start writing.')}</p>
         </main>
       )}
     </div>
@@ -79,7 +64,7 @@ export function StoryView() {
 }
 
 function Outline({ lineId, scenes, currentId, onOpen }: { lineId: string; scenes: PlacedScene[]; currentId?: string; onOpen(id: string): void }) {
-  const { store, world, place } = useCanon()
+  const { store, world, place, lang } = useCanon()
   const [dragged, setDragged] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const selected = store.get(place.entryId)
@@ -111,12 +96,12 @@ function Outline({ lineId, scenes, currentId, onOpen }: { lineId: string; scenes
       {chapters.map((chapter) => (
         <section key={chapter.id} {...target(chapter)}>
           <div className="chapter">
-            <input aria-label="Chapter title" value={chapter.title} onChange={(e) => store.patch('chapters', chapter.id, { title: e.target.value })} />
+            <TitleField of={chapter} in="chapters" label={t('Chapter title')} />
             <span className="tools">
-              <button aria-label={`New scene in ${chapter.title}`} title="New scene" onClick={() => onOpen(store.createScene(chapter.id).id)}>
+              <button aria-label={t('New scene in {name}', { name: titleOf(chapter, lang) })} title={t('New scene')} onClick={() => onOpen(store.createScene(chapter.id).id)}>
                 <Icon name="plus" size={14} />
               </button>
-              <button aria-label={`Delete ${chapter.title}`} title="Delete chapter" onClick={() => store.deleteChapter(chapter)}>
+              <button aria-label={t('Delete {name}', { name: titleOf(chapter, lang) })} title={t('Delete chapter')} onClick={() => store.deleteChapter(chapter)}>
                 <Icon name="close" size={14} />
               </button>
             </span>
@@ -125,7 +110,7 @@ function Outline({ lineId, scenes, currentId, onOpen }: { lineId: string; scenes
             if (scene.chapterId !== chapter.id) return null
             const date = sceneDate(scene, world)
             const jump = timeJump(scenes, i, world)
-            const issues = continuityIssues(scene, world)
+            const issues = continuityIssues(scene, world, lang)
             const features = selected && (scene.eventIds.includes(selected.id) || castOf(scene, world).some((e) => e.id === selected.id))
             return (
               <button
@@ -136,7 +121,7 @@ function Outline({ lineId, scenes, currentId, onOpen }: { lineId: string; scenes
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/plain', scene.title)
+                  e.dataTransfer.setData('text/plain', titleOf(scene, lang))
                   setDragged(scene.id)
                 }}
                 onDragEnd={() => {
@@ -148,35 +133,35 @@ function Outline({ lineId, scenes, currentId, onOpen }: { lineId: string; scenes
               >
                 <span className="number">{number}</span>
                 <span className="scene-title">
-                  {scene.title}
-                  {features && <i className="dot" data-class={classOf(world, selected)} title={`${mainName(selected)} is in this scene`} />}
+                  <Name of={scene} />
+                  {features && <i className="dot" data-class={classOf(world, selected)} title={t('{name} is in this scene', { name: mainName(selected, lang) })} />}
                 </span>
                 <small>
-                  {date ? formatDate(date, world.calendars) : 'No date'}
-                  {jump?.back && <em>{jump.years ? `${jump.years} years earlier` : 'earlier'}</em>}
-                  {issues.length > 0 && <em className="warn">Check continuity</em>}
+                  {date ? formatDate(date, world.calendars) : t('No date')}
+                  {jump?.back && <em>{jump.years ? t('{n} years earlier', { n: jump.years }) : t('earlier')}</em>}
+                  {issues.length > 0 && <em className="warn">{t('Check continuity')}</em>}
                 </small>
               </button>
             )
           })}
         </section>
       ))}
-      <button className="text" onClick={() => store.createChapter(lineId, `Chapter ${chapters.length + 1}`)}>
-        New chapter
+      <button className="text" onClick={() => store.createChapter(lineId)}>
+        {t('New chapter')}
       </button>
     </>
   )
 }
 
 function SceneDetails({ scene }: { scene: Scene }) {
-  const { store, world, go, setAsOf } = useCanon()
+  const { store, world, go, setAsOf, lang } = useCanon()
   const patch = (p: Partial<Scene>) => store.patch('scenes', scene.id, p)
   const events = scene.eventIds.flatMap((id) => store.get(id) ?? [])
   const pov = store.get(scene.povId)
   const setting = store.get(scene.placeId)
   const cast = castOf(scene, world)
   const range = sceneRange(scene, world)
-  const issues = continuityIssues(scene, world)
+  const issues = continuityIssues(scene, world, lang)
   const missing = [...new Set(events.flatMap((e) => e.involved ?? []))].flatMap((id) => {
     const e = store.get(id)
     return e && classOf(world, e) === 'character' && !cast.includes(e) ? [e] : []
@@ -185,7 +170,7 @@ function SceneDetails({ scene }: { scene: Scene }) {
   const dated = events.some((e) => e.start)
 
   return (
-    <aside className="scene-side" aria-label="Scene details">
+    <aside className="scene-side" aria-label={t('Scene details')}>
       {issues.length > 0 && (
         <div className="issues" role="status">
           {issues.map((i) => (
@@ -194,22 +179,22 @@ function SceneDetails({ scene }: { scene: Scene }) {
         </div>
       )}
       <section>
-        <h3>Events shown</h3>
+        <h3>{t('Events shown')}</h3>
         <div className="chips">
           {events.map((e) => (
             <EntryChip key={e.id} entry={e} onOpen={() => go({ view: 'timeline', entryId: e.id })} onRemove={() => patch({ eventIds: scene.eventIds.filter((id) => id !== e.id) })} />
           ))}
         </div>
-        <EntryPicker label="Add an event to this scene" placeholder="Add an event" classes={['event']} exclude={scene.eventIds} onPick={(e) => patch({ eventIds: [...scene.eventIds, e.id] })} />
+        <EntryPicker label={t('Add an event to this scene')} placeholder={t('Add an event')} classes={['event']} exclude={scene.eventIds} onPick={(e) => patch({ eventIds: [...scene.eventIds, e.id] })} />
       </section>
       <section>
-        <h3>When</h3>
+        <h3>{t('When')}</h3>
         {dated ? (
           <p>
-            {formatDate(sceneDate(scene, world)!, world.calendars)} <small className="quiet">from its event</small>
+            {formatDate(sceneDate(scene, world)!, world.calendars)} <small className="quiet">{t('from its event')}</small>
           </p>
         ) : (
-          <DateField label="Scene date" value={scene.date} onChange={(date) => patch({ date })} />
+          <DateField label={t('Scene date')} value={scene.date} onChange={(date) => patch({ date })} />
         )}
         {range && (
           <button
@@ -219,45 +204,45 @@ function SceneDetails({ scene }: { scene: Scene }) {
               go({ view: 'relations', entryId: pov?.id })
             }}
           >
-            See relations at this time
+            {t('See relations at this time')}
           </button>
         )}
       </section>
       <section>
-        <h3>Point of view</h3>
+        <h3>{t('Point of view')}</h3>
         {pov ? (
           <EntryChip entry={pov} onOpen={openEntry(pov.id)} onRemove={() => patch({ povId: undefined })} />
         ) : (
-          <EntryPicker label="Point of view" placeholder="Choose a character" classes={['character']} onPick={(e) => patch({ povId: e.id })} />
+          <EntryPicker label={t('Point of view')} placeholder={t('Choose a character')} classes={['character']} onPick={(e) => patch({ povId: e.id })} />
         )}
       </section>
       <section>
-        <h3>Setting</h3>
+        <h3>{t('Setting')}</h3>
         {setting ? (
           <EntryChip entry={setting} onOpen={openEntry(setting.id)} onRemove={() => patch({ placeId: undefined })} />
         ) : (
-          <EntryPicker label="Setting" placeholder="Choose a place" classes={['place', 'group']} createIn={['place']} onPick={(e) => patch({ placeId: e.id })} />
+          <EntryPicker label={t('Setting')} placeholder={t('Choose a place')} classes={['place', 'group']} createIn={['place']} onPick={(e) => patch({ placeId: e.id })} />
         )}
       </section>
       <section>
-        <h3>Cast</h3>
+        <h3>{t('Cast')}</h3>
         <div className="chips">
           {cast.map((e) => (
             <EntryChip key={e.id} entry={e} onOpen={openEntry(e.id)} />
           ))}
         </div>
-        {!cast.length && <p className="quiet">Characters you link in the text appear here.</p>}
-        {missing.length > 0 && <p className="quiet">Also at these events: {missing.map(mainName).join(', ')}.</p>}
+        {!cast.length && <p className="quiet">{t('Characters you link in the text appear here.')}</p>}
+        {missing.length > 0 && <p className="quiet">{t('Also at these events: {names}.', { names: missing.map((e) => mainName(e, lang)).join(t(', ')) })}</p>}
       </section>
       <section>
-        <h3>Status</h3>
-        <select aria-label="Status" value={scene.status} onChange={(e) => patch({ status: e.target.value as SceneStatus })}>
-          <option>Idea</option>
-          <option>Draft</option>
-          <option>Done</option>
+        <h3>{t('Status')}</h3>
+        <select aria-label={t('Status')} value={scene.status} onChange={(e) => patch({ status: e.target.value as SceneStatus })}>
+          <option value="Idea">{t('Idea')}</option>
+          <option value="Draft">{t('Draft')}</option>
+          <option value="Done">{t('Done')}</option>
         </select>
       </section>
-      <button className="text danger" onClick={() => store.deleteScene(scene)}>Delete this scene</button>
+      <button className="text danger" onClick={() => store.deleteScene(scene)}>{t('Delete this scene')}</button>
     </aside>
   )
 }

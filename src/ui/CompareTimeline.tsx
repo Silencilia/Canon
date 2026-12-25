@@ -1,8 +1,9 @@
+import { t } from '../i18n'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { calendarAt, dateAt, formatAxis, formatRange, ticksBetween, toAxis } from '../data/dates'
 import { entrySpan } from '../data/derive'
 import { CLASSES } from '../data/taxonomy'
-import { classOf, mainName, typeOf, type Entry } from '../data/types'
+import { classOf, mainName, typeName, type Entry } from '../data/types'
 import { bandOf, EventMark, extentOf, LifeLine } from './EventMark'
 import type { TimelineProps } from './TimelineView'
 import { useCanon } from './context'
@@ -38,7 +39,7 @@ export function CompareTimeline({ events, lives, last, focus, related, told, cal
   span: Span
   setSpan(span: Span): void
 }) {
-  const { world, go, asOf, setAsOf } = useCanon()
+  const { world, go, asOf, setAsOf, lang } = useCanon()
   const ref = useRef<HTMLDivElement>(null)
   const [fullWidth, setFullWidth] = useState(900)
   useEffect(() => {
@@ -107,7 +108,7 @@ export function CompareTimeline({ events, lives, last, focus, related, told, cal
     .map((e) => {
       const extent = extentOf(e, x)
       const scenes = told.get(e.event.id) ?? []
-      const text = labelWidth(mainName(e.event)) + 14 + scenes.length * 34
+      const text = labelWidth(mainName(e.event, lang)) + 14 + scenes.length * 34
       // A long enough event carries its name on its own line. Otherwise the name follows it.
       const within = extent.size > text + 24
       // Where the name lies over something, it covers it.
@@ -145,17 +146,17 @@ export function CompareTimeline({ events, lives, last, focus, related, told, cal
       </div>
       {band && <i className="band" style={{ left: LABELS + band.start, width: band.size, top: bandTop, height: bandBottom - bandTop }} />}
       <div className="lane events" style={{ height: eventsHeight }}>
-        <span className="lane-label">Events</span>
+        <span className="lane-label">{t('Events')}</span>
         <div className="track">
           {placed.map(({ event, extent, label, covers, level, scenes }) => (
             <div key={event.id} className={`event${related(event) ? '' : ' dim'}`} style={{ top: level * LEVEL + 10 }}>
-              <EventMark extent={extent} id={event.id} label={mainName(event)} selected={focus?.id === event.id} inert onOpen={() => open(event)} />
+              <EventMark extent={extent} id={event.id} label={mainName(event, lang)} selected={focus?.id === event.id} inert onOpen={() => open(event)} />
               <div className="event-label" data-covers={covers || undefined} style={{ left: label }}>
                 <button data-entry-id={event.id} aria-pressed={focus?.id === event.id} title={formatRange(event.start, event.end, world.calendars)} onClick={() => open(event)}>
-                  {mainName(event)}
+                  {mainName(event, lang)}
                 </button>
                 {scenes.map((s) => (
-                  <button key={s.id} className="scene-badge" title={`Scene ${s.number}: ${s.title}`} onClick={() => go({ view: 'story', sceneId: s.id })}>
+                  <button key={s.id} className="scene-badge" title={t('Scene {n}: {name}', { n: s.number, name: s.title })} onClick={() => go({ view: 'story', sceneId: s.id })}>
                     {s.number}
                   </button>
                 ))}
@@ -173,18 +174,18 @@ export function CompareTimeline({ events, lives, last, focus, related, told, cal
         const dim = focus && focus.id !== e.id && !focus.involved?.includes(e.id)
         return (
           <Fragment key={e.id}>
-            {startsClass(i) && <h2 className="lane-class">{CLASSES[classId].name}</h2>}
+            {startsClass(i) && <h2 className="lane-class">{t(CLASSES[classId].name)}</h2>}
             <div className={`lane life${dim ? ' dim' : ''}`} data-class={classId} data-selected={focus?.id === e.id || undefined}>
-              <button className="lane-label" data-entry-id={e.id} title={typeOf(world, e)?.name} onClick={() => open(e)}>
+              <button className="lane-label" data-entry-id={e.id} title={typeName(world, e)} onClick={() => open(e)}>
                 <i className="dot" />
-                <span>{mainName(e)}</span>
+                <span>{mainName(e, lang)}</span>
               </button>
               <div className="track">
                 {band && involved(e) && <i className="band here" style={{ left: band.start, width: band.size }} />}
                 {to > span.from && from < span.to && <LifeLine from={Math.max(-4, x(from))} to={Math.min(width + 4, x(to))} openStart={life.from === null} openEnd={life.to === null} />}
                 {/* Long events go underneath, so that moments within them can still be clicked. */}
                 {own.toSorted((a, b) => b.range.to - b.range.from - (a.range.to - a.range.from)).map((v) => (
-                  <EventMark key={v.event.id} extent={extentOf(v, x)} id={v.event.id} label={mainName(v.event)} selected={focus?.id === v.event.id} onOpen={() => open(v.event)} />
+                  <EventMark key={v.event.id} extent={extentOf(v, x)} id={v.event.id} label={mainName(v.event, lang)} selected={focus?.id === v.event.id} onOpen={() => open(v.event)} />
                 ))}
               </div>
             </div>

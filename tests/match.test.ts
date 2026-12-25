@@ -48,7 +48,7 @@ describe('suggest in Chinese', () => {
 })
 
 describe('@ search', () => {
-  const search = (t: string) => searchNames(index, readAtQuery(t)!).map((s) => s.entry.id)
+  const search = (t: string) => searchNames(index, readAtQuery(t)!, 'en').map((s) => s.entry.id)
   it('finds text anywhere in a name', () => {
     expect(search('ask @lamps')).toEqual(expect.arrayContaining(['order', 'blackout']))
     expect(search('问＠卫队')).toEqual(['watch'])

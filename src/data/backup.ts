@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { migrate } from './migrate'
 import type { CodexStore } from './store'
 
@@ -19,7 +20,7 @@ export async function restoreBackup(store: CodexStore, file: Blob) {
   }
   // A backup of another world opens beside this one, so this one is saved first.
   if (world.id !== store.world.id) await store.flush()
-  store.replace(world, world.id === store.world.id ? 'Replaced this world with the backup.' : `Opened ${world.name} from the backup.`)
+  store.replace(world, world.id === store.world.id ? t('Replaced this world with the backup.') : t('Opened {name} from the backup.', { name: world.name }))
 }
 
 function toDataUrl(blob: Blob): Promise<string> {

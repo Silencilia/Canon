@@ -1,3 +1,4 @@
+import { known, t } from '../i18n'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { isMutual, other, own, reads, sidesOf, widened, type Side } from '../data/relationKinds'
 import type { ClassId } from '../data/taxonomy'
@@ -93,22 +94,22 @@ export function RelationPicker({ at, from, to, current, classes, onTarget, onPic
   onPick(side: Side): void
   onClose(): void
 }) {
-  const { store, world } = useCanon()
+  const { store, world, lang } = useCanon()
   const [chosen, setChosen] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [naming, setNaming] = useState(false)
-  const name = from.length === 1 ? mainName(from[0]) : `${from.length} entries`
+  const name = from.length === 1 ? mainName(from[0], lang) : t('{n} entries', { n: from.length })
 
   if (!to) {
     // Only one-of-a-kind things are on the map, and an entry cannot relate to itself.
     const exclude = world.entries.filter((e) => !isParticular(world, e) || from.includes(e)).map((e) => e.id)
     return (
-      <Popover at={at} label="New relation" onClose={onClose}>
-        <h3>Relate {name} to</h3>
+      <Popover at={at} label={t('New relation')} onClose={onClose}>
+        <h3>{t('Relate {name} to', { name })}</h3>
         <EntryPicker
           autoFocus
-          label="Related entry"
-          placeholder="Find or create an entry"
+          label={t('Related entry')}
+          placeholder={t('Find or create an entry')}
           classes={classes}
           exclude={exclude}
           onPick={(e) => {
@@ -139,11 +140,11 @@ export function RelationPicker({ at, from, to, current, classes, onTarget, onPic
     onPick(s)
   }
   return (
-    <Popover at={at} label={current ? 'Change relation' : 'New relation'} onClose={onClose}>
+    <Popover at={at} label={current ? t('Change relation') : t('New relation')} onClose={onClose}>
       <h3>
-        {name} <span className="quiet">and</span> {mainName(to)}
+        {name} <span className="quiet">{t('and')}</span> {mainName(to, lang)}
       </h3>
-      <div className="relation-classes" role="group" aria-label="Class of relation">
+      <div className="relation-classes" role="group" aria-label={t('Class of relation')}>
         {families.map((f) => (
           <button
             key={f.id}
@@ -156,25 +157,25 @@ export function RelationPicker({ at, from, to, current, classes, onTarget, onPic
             }}
           >
             <i />
-            {f.name}
+            {known(f.name)}
           </button>
         ))}
       </div>
       {naming ? (
         <NewRelationType key={family.id} words="" from={mine} familyId={family.id} onCancel={() => setNaming(false)} onCreate={(type) => pick({ type, forward: true })} />
       ) : (
-        <div className="relation-choices" role="group" aria-label="Type of relation">
-          <p className="quiet">{from.length === 1 ? `${name}…` : 'Each of them…'}</p>
+        <div className="relation-choices" role="group" aria-label={t('Type of relation')}>
+          <p className="quiet">{from.length === 1 ? `${name}…` : t('Each of them…')}</p>
           {shown.map((s) => (
             <button key={`${s.type.id}-${s.forward}`} aria-pressed={isCurrent(s)} onClick={() => pick(s)}>
               {reads(s)}
-              {!fits(s) && <small>Not used here yet</small>}
+              {!fits(s) && <small>{t('Not used here yet')}</small>}
             </button>
           ))}
-          {!shown.length && <p className="quiet">Nothing in this class links these two yet.</p>}
+          {!shown.length && <p className="quiet">{t('Nothing in this class links these two yet.')}</p>}
           <p className="more">
-            <button className="text" onClick={() => setNaming(true)}>New type</button>
-            {shown.length < inFamily.length && <button className="text" onClick={() => setMore(true)}>Show every type</button>}
+            <button className="text" onClick={() => setNaming(true)}>{t('New type')}</button>
+            {shown.length < inFamily.length && <button className="text" onClick={() => setMore(true)}>{t('Show every type')}</button>}
           </p>
         </div>
       )}

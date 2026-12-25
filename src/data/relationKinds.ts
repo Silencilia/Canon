@@ -1,5 +1,6 @@
 import type { ClassId } from './taxonomy'
 import type { World } from './types'
+import { known } from '../i18n'
 
 /** A broad family of relations, with one colour. */
 export interface RelationFamily {
@@ -72,7 +73,7 @@ export const defaultRelationTypes = (): RelationType[] => [
 export const isMutual = (type: RelationType) => type.forward === type.inverse
 
 /** The relation in words, as seen from one side. */
-export const relationLabel = (type: RelationType, fromFirst: boolean) => (fromFirst ? type.forward : type.inverse)
+export const relationLabel = (type: RelationType, fromFirst: boolean) => known(fromFirst ? type.forward : type.inverse)
 
 export const relationType = (world: World, typeId: string) => world.relationTypes.find((t) => t.id === typeId)
 

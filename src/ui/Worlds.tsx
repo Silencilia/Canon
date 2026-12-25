@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { makeBackup, restoreBackup } from '../data/backup'
 import type { WorldInfo } from '../data/repository'
@@ -43,48 +44,48 @@ export function Worlds({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <dialog ref={dialog} className="worlds" aria-label="Worlds" onClose={onClose} onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
+    <dialog ref={dialog} className="worlds" aria-label={t('Worlds')} onClose={onClose} onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
       <div>
-        <button className="close" aria-label="Close" onClick={() => dialog.current?.close()}>
+        <button className="close" aria-label={t('Close')} onClick={() => dialog.current?.close()}>
           <Icon name="close" size={16} />
         </button>
         <label>
-          This world
-          <input className="peek-title" value={world.name} placeholder="Untitled world" onChange={(e) => store.change((w) => ({ ...w, name: e.target.value }))} />
+          {t('This world')}
+          <input className="peek-title" value={world.name} placeholder={t('Untitled world')} onChange={(e) => store.change((w) => ({ ...w, name: e.target.value }))} />
         </label>
         <p className="actions">
-          <button title="Download one file with everything, images included" onClick={() => void save()}>Back up</button>
-          <button onClick={() => file.current?.click()}>Open a backup</button>
+          <button title={t('Download one file with everything, images included')} onClick={() => void save()}>{t('Back up')}</button>
+          <button onClick={() => file.current?.click()}>{t('Open a backup')}</button>
           <input
             ref={file}
             type="file"
             accept=".json,application/json"
-            aria-label="Backup file"
+            aria-label={t('Backup file')}
             hidden
             onChange={(e) => {
               const chosen = e.target.files?.[0]
               e.target.value = ''
-              if (chosen) void leave(restoreBackup(store, chosen), 'That file is not a Canon backup.')
+              if (chosen) void leave(restoreBackup(store, chosen), t('That file is not a Canon backup.'))
             }}
           />
         </p>
-        <h3>Other worlds</h3>
+        <h3>{t('Other worlds')}</h3>
         {others.map((w) => (
           <div key={w.id} className="other-world">
-            <button className="row" onClick={() => void leave(store.openWorld(w.id), 'That world could not be opened.')}>
-              {w.name || 'Untitled world'}
+            <button className="row" onClick={() => void leave(store.openWorld(w.id), t('That world could not be opened.'))}>
+              {w.name || t('Untitled world')}
             </button>
             {removing === w.id ? (
-              <button className="text danger" onClick={() => void remove(w.id)}>Delete for good</button>
+              <button className="text danger" onClick={() => void remove(w.id)}>{t('Delete for good')}</button>
             ) : (
-              <button className="text" aria-label={`Delete ${w.name}`} onClick={() => setRemoving(w.id)}>Delete</button>
+              <button className="text" aria-label={t('Delete {name}', { name: w.name })} onClick={() => setRemoving(w.id)}>{t('Delete')}</button>
             )}
           </div>
         ))}
-        <button onClick={() => void leave(store.addWorld(blankWorld('New world')), 'The new world could not be saved.')}>New empty world</button>
+        <button onClick={() => void leave(store.addWorld(blankWorld(t('New world'), store.lang)), t('The new world could not be saved.'))}>{t('New empty world')}</button>
         {store.repository.signOut && (
           <p className="sign-out">
-            <button className="text" onClick={() => void store.flush().then(() => store.repository.signOut!())}>Sign out</button>
+            <button className="text" onClick={() => void store.flush().then(() => store.repository.signOut!())}>{t('Sign out')}</button>
           </p>
         )}
         {error && <p className="error">{error}</p>}

@@ -1,13 +1,15 @@
+import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { formatRange } from '../data/dates'
-import { mainName, typeOf } from '../data/types'
+import { shown } from '../data/text'
+import { mainName, typeName } from '../data/types'
 import { useCanon, useImageUrl } from './context'
 
 const WIDTH = 290
 
 /** The card shown while the pointer rests on a link or a mark that stands for an entry. */
 export function LinkPreview() {
-  const { store, world } = useCanon()
+  const { store, world, lang } = useCanon()
   const [at, setAt] = useState<{ id: string; left: number; top?: number; bottom?: number } | null>(null)
   const entry = store.get(at?.id)
   const url = useImageUrl(entry?.imageId)
@@ -48,9 +50,9 @@ export function LinkPreview() {
     <div className="preview" style={{ left: at.left, top: at.top, bottom: at.bottom, width: WIDTH }}>
       {url && <img src={url} alt="" />}
       <div>
-        <strong>{mainName(entry)}</strong>
-        <small>{[typeOf(world, entry)?.name, when].filter(Boolean).join(', ')}</small>
-        <p>{entry.summary || 'No summary yet.'}</p>
+        <strong>{mainName(entry, lang)}</strong>
+        <small>{[typeName(world, entry), when].filter(Boolean).join(t(', '))}</small>
+        <p>{shown(entry, lang, 'summary') || t('No summary yet.')}</p>
       </div>
     </div>
   )

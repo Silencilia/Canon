@@ -1,13 +1,14 @@
 import { mergeAttributes, Node } from '@tiptap/core'
-import { mainName } from '../data/types'
+import { textIn, type Lang } from '../data/text'
 import type { CodexStore } from '../data/store'
 
 /**
  * A link to an entry. It stores the entry's id, so renaming never breaks it.
- * With `follow` on, it always shows the entry's current main name.
+ * With `follow` on, it always shows the entry's current main name
+ * in the language of the text it stands in.
  * Otherwise it keeps the wording that was typed, such as an alias.
  */
-export const EntryLink = Node.create<{ store: CodexStore }>({
+export const EntryLink = Node.create<{ store: CodexStore; lang: Lang }>({
   name: 'entryLink',
   group: 'inline',
   inline: true,
@@ -27,20 +28,21 @@ export const EntryLink = Node.create<{ store: CodexStore }>({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    return ['span', mergeAttributes({ class: 'entry-link' }, HTMLAttributes), linkText(this.options.store, node.attrs)]
+    return ['span', mergeAttributes({ class: 'entry-link' }, HTMLAttributes), linkText(this.options, node.attrs)]
   },
 
   renderText({ node }) {
-    return linkText(this.options.store, node.attrs)
+    return linkText(this.options, node.attrs)
   },
 
   addNodeView() {
-    const { store } = this.options
+    const { options } = this
+    const { store } = options
     return ({ node }) => {
       const dom = document.createElement('span')
       dom.dataset.entryId = node.attrs.id
       const draw = () => {
-        const text = linkText(store, node.attrs)
+        const text = linkText(options, node.attrs)
         if (dom.textContent !== text) dom.textContent = text
         dom.className = store.get(node.attrs.id) ? 'entry-link' : 'entry-link missing'
       }
@@ -56,7 +58,7 @@ export const EntryLink = Node.create<{ store: CodexStore }>({
         const { $from, empty } = editor.state.selection
         const before = $from.nodeBefore
         if (!empty || before?.type.name !== this.name) return false
-        const text = linkText(this.options.store, before.attrs)
+        const text = linkText(this.options, before.attrs)
         return editor.commands.command(({ tr }) => {
           tr.insertText(text, $from.pos - before.nodeSize, $from.pos)
           return true
@@ -66,11 +68,13 @@ export const EntryLink = Node.create<{ store: CodexStore }>({
   },
 })
 
-function linkText(store: CodexStore, attrs: Record<string, unknown>): string {
+function linkText({ store, lang }: { store: CodexStore; lang: Lang }, attrs: Record<string, unknown>): string {
   const entry = store.get(String(attrs.id))
-  return attrs.follow && entry ? mainName(entry) : String(attrs.label)
+  const title = attrs.follow && entry ? textIn(entry, lang).title : ''
+  return title || String(attrs.label)
 }
 
+/** `entryMainName` is the entry's name in the language of the text, which may be empty. */
 export function linkAttrs(entryMainName: string, id: string, label: string) {
   return { id, label, follow: label === entryMainName }
 }

@@ -1,12 +1,23 @@
 import type { Calendar } from './dates'
 import { blankWorld } from './sample'
 import { CLASS_IDS, NOTE } from './taxonomy'
-import { classOf, type Entry, type Folder, type Relation, type World } from './types'
+import { langOf, LANGS, plainText, withText, type Text, type Texts } from './text'
+import { classOf, type AliasKind, type Chapter, type Entry, type Folder, type Relation, type Scene, type Storyline, type World } from './types'
+
+/** Shapes from before a world could be written in two languages. */
+type OneLanguage<T> = Omit<T, 'texts' | 'aliases'>
+type OldEntry = OneLanguage<Entry> & { names: { text: string; kind: AliasKind | 'main' }[]; summary: string; body: Text['body'] }
+interface StoryLists {
+  storylines: (OneLanguage<Storyline> & { title: string })[]
+  chapters: (OneLanguage<Chapter> & { title: string })[]
+  scenes: (OneLanguage<Scene> & Pick<Text, 'title' | 'body'>)[]
+}
+type World3 = Omit<World, 'version' | 'entries' | keyof StoryLists> & StoryLists & { version: 3; entries: OldEntry[] }
 
 /** Shapes from before entries had classes. The first version stored entries only. */
-interface OldWorld {
+interface OldWorld extends Partial<StoryLists> {
   version?: 2
-  entries: (Omit<Entry, 'typeId' | 'folderId'> & { type: string; groupId?: string })[]
+  entries: (Omit<OldEntry, 'typeId' | 'folderId'> & { type: string; groupId?: string })[]
   calendars?: (Pick<Calendar, 'id' | 'name' | 'abbr' | 'aliases'> & { epoch: number })[]
   groups?: { id: string; type: string; name: string; parentId?: string }[]
   relations?: (Omit<Relation, 'typeId'> & { kind: string })[]
@@ -26,20 +37,49 @@ const TYPE_IDS: Record<string, string> = {
 }
 const newType = (old: string) => TYPE_IDS[old] ?? 'concept'
 
+/**
+ * Puts each field in the language it was written in. The migration to texts in
+ * supabase/migrations does the same, and a test holds the two together.
+ */
+function sorted({ title, summary = '', body = null }: { title: string; summary?: string; body?: Text['body'] }): Texts {
+  let texts: Texts = {}
+  for (const lang of LANGS) {
+    texts = withText(texts, lang, {
+      ...(langOf(title) === lang && { title }),
+      ...(langOf(summary) === lang && { summary }),
+      ...(langOf(plainText(body)) === lang && { body }),
+    })
+  }
+  return texts
+}
+
+function entryFrom({ names, summary, body, ...entry }: OldEntry): Entry {
+  const title = names.find((n) => n.kind === 'main')?.text ?? ''
+  return { ...entry, texts: sorted({ title, summary, body }), aliases: names.flatMap(({ text, kind }) => (kind === 'main' ? [] : [{ text, kind }])) }
+}
+
+const storyFrom = (old: Partial<StoryLists>) => ({
+  ...(old.storylines && { storylines: old.storylines.map(({ title, ...s }): Storyline => ({ ...s, texts: sorted({ title }) })) }),
+  ...(old.chapters && { chapters: old.chapters.map(({ title, ...c }): Chapter => ({ ...c, texts: sorted({ title }) })) }),
+  ...(old.scenes && { scenes: old.scenes.map(({ title, body, ...s }): Scene => ({ ...s, texts: sorted({ title, body }) })) }),
+})
+
 /** Reads any saved version. */
 export function migrate(saved: unknown): World {
-  const data = saved as Partial<World> | null
+  const data = saved as { version?: number; entries?: unknown } | null
   if (!data || !Array.isArray(data.entries)) throw new Error('This is not a Canon world.')
-  if (data.version === 3) return data as World
+  if (data.version === 4) return data as World
+  if ((data.version ?? 1) > 4) throw new Error('This world was saved by a newer version of Canon.')
+  if (data.version === 3) {
+    const { storylines, chapters, scenes, entries, ...rest } = data as World3
+    return { ...rest, version: 4, entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World
+  }
 
   const old = data as unknown as OldWorld
-  const { storylines, chapters, scenes } = data
   const next: World = {
     ...blankWorld('My world'),
-    ...(storylines && { storylines }),
-    ...(chapters && { chapters }),
-    ...(scenes && { scenes }),
-    entries: old.entries.map(({ type, groupId, ...e }) => ({ ...e, typeId: newType(type), ...(groupId && { folderId: groupId }) })),
+    ...storyFrom(old),
+    entries: old.entries.map(({ type, groupId, ...e }) => entryFrom({ ...e, typeId: newType(type), ...(groupId && { folderId: groupId }) })),
     folders: (old.groups ?? []).map(({ type, ...g }): Folder => ({ ...g, typeId: newType(type) })),
   }
 

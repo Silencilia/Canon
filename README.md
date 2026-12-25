@@ -1,6 +1,6 @@
 # Canon
 
-A codex for worldbuilding, with connected systems: entries, events, a timeline, a relations map and the story. Written first in English, and at home with Chinese names, dates and text.
+A codex for worldbuilding, with connected systems: entries, events, a timeline, a relations map and the story. Worlds can be written in English and Chinese side by side.
 
 Run it with Node.js 22 or later:
 
@@ -43,16 +43,29 @@ Events stand apart. They have a time and join the entries that take part. Relati
 - The bar in the corner draws groups as fluid shapes or as boxes, and sets how blobby or round they are.
 - Pan with the middle button, or hold Space and drag. Zoom with the wheel.
 
+## Two languages
+
+- Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch above each page chooses which one is shown, and it stays the same from page to page.
+- Whatever is blank in one language shows the other language's words in grey, as a hint.
+- Other names belong to no language. All of them are always shown, and all of them link.
+- **Translate** fills what is blank from the other language, using your own AI provider. It is given every name of the entries the text mentions, and links always use one of an entry's own names if it has any in that language. It can be undone in one step.
+- The language of the menus is a separate choice, under **Settings**. A new word in the app needs a Chinese one in `src/i18n.zh.ts`, which a test checks.
+
 ## Where worlds are kept
 
 Without any setup, worlds stay in the browser, separately for each address the app is opened from. Click the world's name to back one up to a file or open one.
 
 To keep them in Supabase:
 
-1. Run the SQL in `supabase/migrations` on the project.
-2. Copy `.env.example` to `.env.local` and fill in the project's address and publishable key. On Vercel, set the same two variables.
+1. Run the SQL in `supabase/migrations` on the project, in order.
+2. Deploy the function that talks to AI providers: `supabase functions deploy ai`. Everything but translation works without it.
+3. Copy `.env.example` to `.env.local` and fill in the project's address and publishable key. On Vercel, set the same two variables.
 
 The app then asks for a sign-in, and each account sees only its own worlds.
+
+### AI keys
+
+A key is typed in once, sent to the `ai` function, checked with its provider and encrypted in Supabase Vault. It never comes back: the app only learns its last four characters. No signed-in person can read the table or the vault, the function sends a key only to its own provider's fixed address, and nothing is logged. The one-file version without Supabase has no safe place for a key, so it has no translation.
 
 ## Where things are
 
@@ -60,6 +73,8 @@ The app then asks for a sign-in, and each account sees only its own worlds.
 - `src/data/derive.ts` works out what the systems tell each other. None of that is stored.
 - `src/data/dates.ts` reads, compares and converts dates between the world's own calendars.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
+- `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
+- `src/ai` prepares a text for translation and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
 - `src/editor` holds the text editor, the dropdown and the link itself.
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.

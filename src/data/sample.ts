@@ -2,22 +2,17 @@ import { linkAttrs } from '../editor/entryLink'
 import type { Calendar, WorldDate } from './dates'
 import { defaultFamilies, defaultRelationTypes } from './relationKinds'
 import { defaultTypes, NOTE } from './taxonomy'
-import { mainName, type Entry, type Moment, type NameKind, type Relation, type World } from './types'
+import { newTexts, type Lang } from './text'
+import { mainName, type AliasKind, type Entry, type Moment, type Relation, type World } from './types'
 
-type Extra = string | [string, NameKind]
+type Extra = string | [string, AliasKind]
 
 function entry(id: string, typeId: string, main: string, extra: Extra[], summary: string): Entry {
   return {
     id,
     typeId,
-    names: [
-      { text: main, kind: 'main' },
-      ...extra.map((n) =>
-        typeof n === 'string' ? { text: n, kind: 'alias' as const } : { text: n[0], kind: n[1] },
-      ),
-    ],
-    summary,
-    body: null,
+    texts: { en: { title: main, summary, body: null } },
+    aliases: extra.map((n) => (typeof n === 'string' ? { text: n, kind: 'alias' as const } : { text: n[0], kind: n[1] })),
   }
 }
 
@@ -73,8 +68,13 @@ export function sampleWorld(): World {
     event('waking', 'disaster', 'The waking', ['女王苏醒'], undefined, ['queen', 'mara'], 'Not dated yet, because it has not been decided.'),
   ]
 
+  // One entry in both languages. The rest are English only, so their Chinese side shows hints.
+  const mara = entries.find((e) => e.id === 'mara')!
+  mara.texts.zh = { title: '玛拉·文恩', summary: '听得见礁石下钟声的打捞潜水员。', body: null }
+  mara.aliases = mara.aliases.filter((a) => a.text !== '玛拉·文恩')
+
   const link = (id: string, label?: string) => {
-    const name = mainName(entries.find((e) => e.id === id)!)
+    const name = mainName(entries.find((e) => e.id === id)!, 'en')
     return { type: 'entryLink', attrs: linkAttrs(name, id, label ?? name) }
   }
   const text = (...parts: (string | ReturnType<typeof link>)[]) => ({
@@ -83,7 +83,7 @@ export function sampleWorld(): World {
   })
 
   return {
-    version: 3,
+    version: 4,
     id: crypto.randomUUID(),
     name: 'The Lantern Coast',
     calendars: CALENDARS,
@@ -115,49 +115,49 @@ export function sampleWorld(): World {
       ['lamphouse', 'located', 'ellory'],
       ['saltmaw', 'serves', 'queen'],
     ]),
-    storylines: [{ id: 'main', title: 'Main story' }],
-    chapters: [{ id: 'ch-1', storylineId: 'main', title: 'Sample chapter' }],
+    storylines: [{ id: 'main', texts: newTexts('en', 'Main story') }],
+    chapters: [{ id: 'ch-1', storylineId: 'main', texts: newTexts('en', 'Sample chapter') }],
     scenes: [
       {
         id: 'sc-dark',
         chapterId: 'ch-1',
-        title: 'The harbour goes dark',
         status: 'Draft',
         povId: 'mara',
         placeId: 'ellory',
         eventIds: ['blackout'],
-        body: text(link('holt', 'Holt'), ' counts the lamps going out along the quay. ', link('mara', 'Mara'), ' is counting too, but from the other end, and she already knows the last number.'),
+        texts: { en: { title: 'The harbour goes dark', summary: '', body: text(link('holt', 'Holt'), ' counts the lamps going out along the quay. ', link('mara', 'Mara'), ' is counting too, but from the other end, and she already knows the last number.') } },
       },
       {
         id: 'sc-bell',
         chapterId: 'ch-1',
-        title: 'What rang under the reef',
         status: 'Idea',
         povId: 'mara',
         placeId: 'reef',
         eventIds: ['bell'],
-        body: text('A flashback. ', link('ilse', 'Ilse'), ' holds the rope. It goes slack, and then it is pulled.'),
+        texts: { en: { title: 'What rang under the reef', summary: '', body: text('A flashback. ', link('ilse', 'Ilse'), ' holds the rope. It goes slack, and then it is pulled.') } },
       },
     ],
     positions: {},
   }
 }
 
+export const chapterName = (n: number, lang: Lang) => (lang === 'zh' ? `第${n}章` : `Chapter ${n}`)
+
 /** A new world with nothing in it but the usual types. */
-export function blankWorld(name: string): World {
+export function blankWorld(name: string, lang: Lang = 'en'): World {
   return {
-    version: 3,
+    version: 4,
     id: crypto.randomUUID(),
     name,
     calendars: [{ id: 'main', name: 'Common Calendar', abbr: 'CC', aliases: [], yearLength: 1, months: 12 }],
     types: defaultTypes(),
     relationFamilies: defaultFamilies(),
     relationTypes: defaultRelationTypes(),
-    entries: [entry('scratch', NOTE, 'Scratch page', [], '')],
+    entries: [{ id: 'scratch', typeId: NOTE, texts: newTexts(lang, lang === 'zh' ? '草稿页' : 'Scratch page'), aliases: [] }],
     folders: [],
     relations: [],
-    storylines: [{ id: 'main', title: 'Main story' }],
-    chapters: [{ id: 'ch-1', storylineId: 'main', title: 'Chapter 1' }],
+    storylines: [{ id: 'main', texts: newTexts(lang, lang === 'zh' ? '主线' : 'Main story') }],
+    chapters: [{ id: 'ch-1', storylineId: 'main', texts: newTexts(lang, chapterName(1, lang)) }],
     scenes: [],
     positions: {},
   }

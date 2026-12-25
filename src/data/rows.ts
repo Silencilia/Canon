@@ -1,4 +1,5 @@
 import { NOTE } from './taxonomy'
+import { LANGS, type Text } from './text'
 import type { World } from './types'
 
 /**
@@ -49,9 +50,7 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
       type_id: e.typeId === NOTE ? null : e.typeId,
       folder_id: e.folderId ?? null,
       sort_order: e.order ?? null,
-      names: e.names,
-      summary: e.summary,
-      body: e.body,
+      aliases: e.aliases,
       image_id: e.imageId ?? null,
       is_unique: !!e.unique,
       starts: e.start ?? null,
@@ -61,9 +60,8 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
     toItem: (r) => ({
       id: r.id,
       typeId: r.type_id ?? NOTE,
-      names: r.names,
-      summary: r.summary,
-      body: r.body,
+      texts: {},
+      aliases: r.aliases,
       ...some({ folderId: r.folder_id, order: r.sort_order, imageId: r.image_id, unique: r.is_unique, start: r.starts, end: r.ends, involved: r.involved }),
     }),
   },
@@ -88,23 +86,56 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
   storylines: {
     name: 'storylines',
     sorted: true,
-    toRow: ({ id, title }) => ({ id, title }),
-    toItem: (r) => ({ id: r.id, title: r.title }),
+    toRow: ({ id }) => ({ id }),
+    toItem: (r) => ({ id: r.id, texts: {} }),
   },
   chapters: {
     name: 'chapters',
     sorted: true,
-    toRow: (c) => ({ id: c.id, storyline_id: c.storylineId, title: c.title }),
-    toItem: (r) => ({ id: r.id, storylineId: r.storyline_id, title: r.title }),
+    toRow: (c) => ({ id: c.id, storyline_id: c.storylineId }),
+    toItem: (r) => ({ id: r.id, storylineId: r.storyline_id, texts: {} }),
   },
   scenes: {
     name: 'scenes',
     sorted: true,
-    toRow: (s) => ({ id: s.id, chapter_id: s.chapterId, title: s.title, status: s.status, body: s.body, pov_id: s.povId ?? null, place_id: s.placeId ?? null, event_ids: s.eventIds, date: s.date ?? null }),
-    toItem: (r) => ({ id: r.id, chapterId: r.chapter_id, title: r.title, body: r.body, status: r.status, eventIds: r.event_ids, ...some({ povId: r.pov_id, placeId: r.place_id, date: r.date }) }),
+    toRow: (s) => ({ id: s.id, chapter_id: s.chapterId, status: s.status, pov_id: s.povId ?? null, place_id: s.placeId ?? null, event_ids: s.eventIds, date: s.date ?? null }),
+    toItem: (r) => ({ id: r.id, chapterId: r.chapter_id, texts: {}, status: r.status, eventIds: r.event_ids, ...some({ povId: r.pov_id, placeId: r.place_id, date: r.date }) }),
   },
 }
 const KEYS = Object.keys(TABLES) as (keyof Lists)[]
+
+/** The lists whose items are written in several languages, and the column of `texts` that points at each. */
+const OWNERS = { entries: 'entry_id', storylines: 'storyline_id', chapters: 'chapter_id', scenes: 'scene_id' } as const
+const WRITTEN = Object.keys(OWNERS) as (keyof typeof OWNERS)[]
+
+/**
+ * What is written in each language has a row of its own, so saving one language
+ * never touches another.
+ */
+function textRows(world: World | null, lists: (keyof typeof OWNERS)[]) {
+  const rows = new Map<string, { text: Text; row: Row }>()
+  for (const list of lists) {
+    for (const item of world?.[list] ?? []) {
+      for (const lang of LANGS) {
+        const text = item.texts[lang]
+        const id = `${OWNERS[list]}:${item.id}:${lang}`
+        if (text) rows.set(id, { text, row: { id, lang, [OWNERS[list]]: item.id, ...text } })
+      }
+    }
+  }
+  return rows
+}
+
+function textChanges(before: World | null, after: World) {
+  const lists = WRITTEN.filter((list) => before?.[list] !== after[list])
+  const old = textRows(before, lists)
+  const upsert: Row[] = []
+  for (const [id, { text, row }] of textRows(after, lists)) {
+    if (old.get(id)?.text !== text) upsert.push(row)
+    old.delete(id)
+  }
+  return { upsert, delete: [...old.keys()] }
+}
 
 export type Changes = Record<string, { upsert: Row[]; delete: string[] }>
 
@@ -115,7 +146,11 @@ function changesIn<K extends keyof Lists>(key: K, before: Item<K>[], after: Item
   after.forEach((item, i) => {
     const was = old.get(item.id)
     old.delete(item.id)
-    if (was?.item !== item || (sorted && was.i !== i)) upsert.push({ ...toRow(item), ...(sorted && { sort: i }) })
+    if (was?.item === item && !(sorted && was.i !== i)) return
+    const row = toRow(item)
+    // An item whose text alone changed has the same row as before.
+    if (was && !(sorted && was.i !== i) && JSON.stringify(toRow(was.item)) === JSON.stringify(row)) return
+    upsert.push({ ...row, ...(sorted && { sort: i }) })
   })
   return { upsert, delete: [...old.keys()] }
 }
@@ -128,10 +163,19 @@ export function changesBetween(before: World | null, after: World): Changes {
     const found = changesIn(key, before?.[key] ?? [], after[key])
     if (found.upsert.length || found.delete.length) changes[TABLES[key].name] = found
   }
+  const texts = textChanges(before, after)
+  if (texts.upsert.length || texts.delete.length) changes.texts = texts
   return changes
 }
 
 export function worldFromRows(data: any): World {
   const lists = Object.fromEntries(KEYS.map((key) => [key, data[TABLES[key].name].map(TABLES[key].toItem)])) as unknown as Lists
-  return { version: 3, id: data.id, name: data.name, positions: data.positions, ...lists }
+  for (const list of WRITTEN) {
+    const items = new Map(lists[list].map((item) => [item.id, item]))
+    for (const { lang, title, summary, body, ...owner } of data.texts) {
+      const item = items.get(owner[OWNERS[list]])
+      if (item) item.texts[lang as (typeof LANGS)[number]] = { title, summary, body }
+    }
+  }
+  return { version: 4, id: data.id, name: data.name, positions: data.positions, ...lists }
 }

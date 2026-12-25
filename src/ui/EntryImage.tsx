@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { prepareImage } from '../data/image'
 import { mainName, type Entry } from '../data/types'
@@ -6,7 +7,7 @@ import { Icon } from './Icon'
 
 /** The optional picture on an entry. Click, drop or paste to set it. */
 export function EntryImage({ entry }: { entry: Entry }) {
-  const { store } = useCanon()
+  const { store, lang } = useCanon()
   const url = useImageUrl(entry.imageId)
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -15,13 +16,13 @@ export function EntryImage({ entry }: { entry: Entry }) {
 
   const use = async (file: File | undefined) => {
     if (!file) return
-    if (!file.type.startsWith('image/')) return setError('That file is not an image.')
+    if (!file.type.startsWith('image/')) return setError(t('That file is not an image.'))
     try {
       const imageId = await store.addImage(await prepareImage(file))
       store.updateEntry(entry.id, { imageId })
       setError('')
     } catch {
-      setError('Canon could not read that image.')
+      setError(t('Canon could not read that image.'))
     }
   }
   const useRefFn = useRef(use)
@@ -65,22 +66,22 @@ export function EntryImage({ entry }: { entry: Entry }) {
       />
       {entry.imageId ? (
         <>
-          <button className="picture" aria-label={`View the image of ${mainName(entry)}`} onClick={() => dialog.current?.showModal()}>
+          <button className="picture" aria-label={t('View the image of {name}', { name: mainName(entry, lang) })} onClick={() => dialog.current?.showModal()}>
             {url && <img src={url} alt="" />}
           </button>
           <div className="image-actions">
-            <button onClick={() => input.current?.click()}>Replace</button>
-            <button onClick={() => store.updateEntry(entry.id, { imageId: undefined })}>Remove</button>
+            <button onClick={() => input.current?.click()}>{t('Replace')}</button>
+            <button onClick={() => store.updateEntry(entry.id, { imageId: undefined })}>{t('Remove')}</button>
           </div>
           <dialog ref={dialog} className="lightbox" onClick={() => dialog.current?.close()}>
-            {url && <img src={url} alt={mainName(entry)} />}
+            {url && <img src={url} alt={mainName(entry, lang)} />}
           </dialog>
         </>
       ) : (
         <button className="picture empty" onClick={() => input.current?.click()}>
           <Icon name="image" size={22} />
-          <span>Add an image</span>
-          <small>Click, drop or paste</small>
+          <span>{t('Add an image')}</span>
+          <small>{t('Click, drop or paste')}</small>
         </button>
       )}
       {error && <small className="error">{error}</small>}
