@@ -10,9 +10,11 @@ export const PROVIDERS = [
 ] as const
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 
-/** How much the model may think: a short wait, or more care with a difficult text. */
-export const CARE = ['quick', 'balanced', 'thorough'] as const
-export type Care = (typeof CARE)[number]
+export interface Models {
+  models: string[]
+  /** The thinking levels each model takes, by its provider's own names. Empty for a model that has none. */
+  levels: Record<string, string[]>
+}
 
 /** What the app may know about a saved key. The key itself never comes back. */
 export interface SavedKey {
@@ -30,9 +32,9 @@ export interface AiService {
   save(provider: ProviderId, key: string): Promise<SavedKey[]>
   use(provider: ProviderId, model: string): Promise<SavedKey[]>
   remove(provider: ProviderId): Promise<SavedKey[]>
-  models(provider: ProviderId): Promise<string[]>
+  models(provider: ProviderId): Promise<Models>
   /** Translates the numbered segments of a prompt, and answers with exactly that many. */
-  translate(system: string, prompt: string, count: number, care: Care): Promise<string[]>
+  translate(system: string, prompt: string, count: number, level?: string): Promise<string[]>
 }
 
 const problem = (code: unknown): string => {
@@ -45,6 +47,7 @@ const problem = (code: unknown): string => {
     case 'rate_limited': return t('The provider says you have reached a limit, or are out of credit. Check your account with them, or try again later.')
     case 'refused': return t('The model declined to translate this text.')
     case 'cut_off': return t('The model stopped before it was done. Try again, or choose another model in Settings.')
+    case 'no_level': return t('This model does not accept this thinking level. Choose another one.')
     case 'no_format': return t('This model cannot answer in the form Canon needs. Choose another one in Settings.')
     case 'bad_format': return t('The model gave a broken answer, so nothing was changed. Try again, or choose another model in Settings.')
     case 'busy': return t('The provider is overloaded. Try again in a moment, or choose another model in Settings.')
@@ -62,13 +65,31 @@ export function cloudAi(client: SupabaseClient): AiService {
     const answer = await (error.context as Response | undefined)?.json?.().catch(() => null)
     throw new Error(problem(answer?.error))
   }
-  const keys = async (request: Record<string, unknown>) => (await call<{ keys: SavedKey[] }>(request)).keys
+  // Asked for on every page, so both answers are kept until something changes them.
+  let known: Promise<SavedKey[]> | undefined
+  const lists = new Map<ProviderId, Promise<Models>>()
+  const change = async (request: Record<string, unknown>) => {
+    const { keys } = await call<{ keys: SavedKey[] }>(request)
+    known = Promise.resolve(keys)
+    return keys
+  }
   return {
-    keys: () => keys({ action: 'keys' }),
-    save: (provider, key) => keys({ action: 'save', provider, key }),
-    use: (provider, model) => keys({ action: 'use', provider, model }),
-    remove: (provider) => keys({ action: 'remove', provider }),
-    models: async (provider) => (await call<{ models: string[] }>({ action: 'models', provider })).models,
-    translate: async (system, prompt, count, care) => (await call<{ segments: string[] }>({ action: 'translate', system, prompt, count, care })).segments,
+    keys: () => (known ??= change({ action: 'keys' }).catch((e) => {
+      known = undefined
+      throw e
+    })),
+    save: (provider, key) => {
+      lists.delete(provider)
+      return change({ action: 'save', provider, key })
+    },
+    use: (provider, model) => change({ action: 'use', provider, model }),
+    remove: (provider) => change({ action: 'remove', provider }),
+    models: (provider) => {
+      const list = lists.get(provider) ?? call<Models>({ action: 'models', provider })
+      lists.set(provider, list)
+      list.catch(() => lists.delete(provider))
+      return list
+    },
+    translate: async (system, prompt, count, level) => (await call<{ segments: string[] }>({ action: 'translate', system, prompt, count, level })).segments,
   }
 }

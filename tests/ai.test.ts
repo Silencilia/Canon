@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { linksIn } from '../src/ai/markup'
 import { fieldsToFill, prepare, promptFor, translate } from '../src/ai/translate'
-import type { AiService } from '../src/ai/service'
+import { cloudAi, type AiService } from '../src/ai/service'
 import type { Repository } from '../src/data/repository'
 import { blankWorld } from '../src/data/sample'
 import { CodexStore } from '../src/data/store'
@@ -27,7 +27,7 @@ const DUEL: Entry = {
 const world = (): World => ({ ...blankWorld('W'), entries: [LUCIEN, NOCTIS, DUEL] })
 const store = (translate: AiService['translate'], w = world()) => new CodexStore({ save: async () => {}, ai: { translate } } as unknown as Repository, w, 'zh')
 const duel = { key: 'entries' as const, id: 'duel' }
-const go = (s: CodexStore) => translate(s, duel, 'en', 'zh', 'balanced', () => {})
+const go = (s: CodexStore) => translate(s, duel, 'en', 'zh', undefined, () => {})
 
 const GOOD = ['决斗', '卢西恩败北。', '随后，<x2>卢西恩</x2><b>拔剑</b>指向<x3>诺克提斯</x3>，&amp; 倒下了。', '血 &lt; 酒']
 
@@ -67,7 +67,7 @@ describe('translating', () => {
   })
   it('names an entry with an alias it already has', async () => {
     const s = store(async () => ['路西安', '一位公爵。'])
-    await translate(s, { key: 'entries', id: 'lucien' }, 'en', 'zh', 'balanced', () => {})
+    await translate(s, { key: 'entries', id: 'lucien' }, 'en', 'zh', undefined, () => {})
     expect(s.get('lucien')!.texts.zh).toEqual({ title: '卢西恩', summary: '一位公爵。', body: null })
     expect(s.get('lucien')!.aliases.map((a) => a.text)).toEqual(['Lucien de Moliere', '卢西恩·德·莫里哀'])
   })
@@ -123,6 +123,24 @@ describe('translating', () => {
 
 const KEY = 'sk-very-secret-key-000000001234'
 afterEach(() => void vi.unstubAllGlobals())
+
+describe('what the app remembers about keys', () => {
+  it('asks once, and again only after a change or a failure', async () => {
+    const said = [{ error: new Error('offline') }, { data: { keys: [] } }, { data: { models: [], levels: {} } }, { data: { keys: [{ provider: 'xai', inUse: true }] } }, { data: { models: ['grok-9'], levels: {} } }]
+    const invoke = vi.fn(async () => said.shift())
+    const ai = cloudAi({ functions: { invoke } } as never)
+    await expect(ai.keys()).rejects.toThrow()
+    expect(await ai.keys()).toEqual([])
+    await ai.keys()
+    await ai.models('xai')
+    await ai.models('xai')
+    expect(invoke).toHaveBeenCalledTimes(3)
+    await ai.save('xai', KEY)
+    expect(await ai.keys()).toHaveLength(1)
+    expect((await ai.models('xai')).models).toEqual(['grok-9'])
+    expect(invoke).toHaveBeenCalledTimes(5)
+  })
+})
 
 describe('the function that holds the keys', () => {
   const keys = (): Keys & { saved: unknown[] } => {
@@ -201,22 +219,23 @@ describe('the function that holds the keys', () => {
   const using = (id: string) => ({ ...keys(), read: async () => ({ provider: id, model: 'm', key: KEY }) })
   const TWO = { action: 'translate', system: 's', prompt: 'p', count: 2 }
 
-  it('holds every provider to one text for each segment, thinking as much as was chosen', async () => {
+  it('holds every provider to one text for each segment, with the chosen thinking level or none', async () => {
     const schema = { type: 'object', properties: { p1: { type: 'string' }, p2: { type: 'string' } }, required: ['p1', 'p2'], additionalProperties: false }
-    const three = (effort: string) => ({ reasoning: { effort }, text: { format: { type: 'json_schema', name: 'translation', strict: true, schema } } })
-    const form: Record<string, (care: number) => object> = {
-      google: (care) => ({ generationConfig: { thinkingConfig: { thinkingLevel: ['LOW', 'MEDIUM', 'HIGH'][care] }, responseMimeType: 'application/json', responseJsonSchema: schema } }),
-      anthropic: (care) => ({ output_config: { effort: ['low', 'medium', 'high'][care], format: { type: 'json_schema', schema } } }),
-      openai: (care) => three(['low', 'medium', 'high'][care]),
-      xai: (care) => three(['low', 'medium', 'high'][care]),
-      deepseek: (care) => three(['none', 'low', 'high'][care]),
+    const three = (level?: string) => ({ reasoning: level && { effort: level }, text: { format: { type: 'json_schema', name: 'translation', strict: true, schema } } })
+    const form: Record<string, (level?: string) => object> = {
+      google: (level) => ({ generationConfig: { thinkingConfig: level && { thinkingLevel: level.toUpperCase() }, responseMimeType: 'application/json', responseJsonSchema: schema } }),
+      anthropic: (level) => ({ output_config: { effort: level, format: { type: 'json_schema', schema } } }),
+      openai: three,
+      xai: three,
+      deepseek: three,
     }
     expect(Object.keys(form).sort()).toEqual(Object.keys(PROVIDERS).sort())
-    for (const [id, { base }] of Object.entries(PROVIDERS)) for (const [care, name] of ['quick', undefined, 'thorough'].entries()) {
+    for (const [id, { base }] of Object.entries(PROVIDERS)) for (const level of ['xhigh', undefined]) {
       const fetch = provider(() => Response.json(SAYS[id]('{"p2":"乙","p1":"甲"}')))
-      expect((await ask({ ...TWO, care: name }, using(id))).said).toBe('{"segments":["甲","乙"]}')
+      expect((await ask({ ...TWO, level }, using(id))).said).toBe('{"segments":["甲","乙"]}')
       const [url, init] = fetch.mock.calls[0]
-      expect(JSON.parse(String(init.body))).toMatchObject(form[id](care))
+      expect(JSON.parse(String(init.body))).toMatchObject(JSON.parse(JSON.stringify(form[id](level))))
+      if (!level) expect(init.body).not.toMatch(/effort|thinking/)
       expect(url.startsWith(`${base}/`) && url.startsWith('https://')).toBe(true)
       expect(url).not.toContain(KEY)
       expect(init.body).not.toContain(KEY)
@@ -239,7 +258,7 @@ describe('the function that holds the keys', () => {
         expect(await settle(TWO)).toEqual({ status: 502, said: '{"error":"bad_format"}' })
         expect(fetch).toHaveBeenCalledTimes(2)
       }
-      expect((await settle({ ...TWO, care: 'xhigh' })).said).toBe('{"error":"bad_request"}')
+      expect((await settle({ ...TWO, level: 'x"}' })).said).toBe('{"error":"bad_request"}')
       for (const count of [0, 1.5, 1e6, '2', undefined]) expect((await settle({ ...TWO, count })).said).toBe('{"error":"bad_request"}')
     })
 
@@ -249,19 +268,13 @@ describe('the function that holds the keys', () => {
       expect((await settle(TWO)).status).toBe(200)
     })
 
-    it('leaves out the thinking setting for a model that refuses it, but never the form', async () => {
-      const fetch = vi.fn(async (_url: string, init: RequestInit) => ('reasoning' in JSON.parse(String(init.body)) ? new Response('unsupported parameter', { status: 400 }) : Response.json(responses('{"p1":"a","p2":"b"}'))))
-      vi.stubGlobal('fetch', fetch)
-      expect((await settle(TWO)).status).toBe(200)
-      expect(JSON.parse(String(fetch.mock.calls[1][1].body)).text.format.strict).toBe(true)
-    })
-
     it('says why there is no answer', async () => {
       const cases: [() => Response, string, number][] = [
         [() => Response.json({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }), 'cut_off', 422],
         [() => Response.json({ output: [{ type: 'message', content: [{ type: 'refusal' }] }] }), 'refused', 422],
         [() => new Response('You exceeded your current quota', { status: 429 }), 'rate_limited', 429],
         [() => new Response('no such model', { status: 404 }), 'no_model', 404],
+        [() => new Response('Unsupported value: reasoning.effort', { status: 400 }), 'no_level', 422],
         [() => new Response('schema not supported', { status: 400 }), 'no_format', 422],
         [() => new Response('high demand', { status: 503 }), 'busy', 503],
         [() => new Response('', { status: 500 }), 'provider_failed', 502],
@@ -279,8 +292,22 @@ describe('the function that holds the keys', () => {
     expect(String(fetch.mock.calls[0][1].body)).not.toContain('responseJsonSchema')
   })
 
-  it('lists the models of each provider', async () => {
-    provider(() => Response.json({ models: [{ name: 'models/gemini-4-neon' }, { name: 'models/gemini-embedding-2' }, { name: 'models/gemini-3.8-flash' }] }))
-    expect((await ask({ action: 'models', provider: 'google' }, using('google'))).said).toBe('{"models":["gemini-4-neon","gemini-3.8-flash"]}')
+  it('lists the models of each provider, with the thinking levels each one takes', async () => {
+    const list = async (id: string, said: object) => {
+      provider(() => Response.json(said))
+      return JSON.parse((await ask({ action: 'models', provider: id }, using(id))).said)
+    }
+    const ids = (...names: string[]) => ({ data: names.map((id) => ({ id })) })
+    expect(await list('google', { models: ['gemini-4-neon', 'gemini-embedding-2', 'gemini-3.8-flash', 'gemini-2.5-pro'].map((n) => ({ name: `models/${n}` })) })).toEqual({
+      models: ['gemini-4-neon', 'gemini-3.8-flash', 'gemini-2.5-pro'],
+      levels: { 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'gemini-3.8-flash': ['low', 'medium', 'high'], 'gemini-2.5-pro': [] },
+    })
+    const effort = { low: { supported: true }, max: { supported: true }, xhigh: { supported: false } }
+    expect((await list('anthropic', { data: [{ id: 'claude-a', capabilities: { effort } }, { id: 'claude-b' }] })).levels).toEqual({ 'claude-a': ['low', 'max'], 'claude-b': [] })
+    expect((await list('xai', { data: [{ id: 'grok-9', capabilities: { reasoning_effort: ['low', 'high'] } }, { id: 'grok-4.3' }, { id: 'grok-3' }] })).levels).toEqual({ 'grok-9': ['low', 'high'], 'grok-4.3': ['none', 'low', 'medium'], 'grok-3': [] })
+    expect((await list('openai', ids('gpt-6.2-sol', 'gpt-6-sol', 'gpt-5.2-chat-latest', 'gpt-4o'))).levels).toEqual({
+      'gpt-6.2-sol': ['low', 'medium', 'high', 'xhigh', 'max'], 'gpt-6-sol': ['none', 'low', 'medium', 'high', 'xhigh', 'max'], 'gpt-5.2-chat-latest': [], 'gpt-4o': [],
+    })
+    expect((await list('deepseek', ids('deepseek-v4-pro'))).levels).toEqual({ 'deepseek-v4-pro': ['none', 'low', 'high', 'max'] })
   })
 })

@@ -5,7 +5,6 @@ import { allNames, titleOf, typeOf, type Entry, type World } from '../data/types
 import { linkAttrs } from '../editor/entryLink'
 import { t } from '../i18n'
 import { findNames, type IndexedName } from '../linking/match'
-import type { Care } from './service'
 import { escapeText, fromMarkup, linksIn, toMarkup } from './markup'
 
 /** One thing to translate. A scene brings its chapter and storyline along when those have no title yet. */
@@ -227,7 +226,7 @@ export interface Progress {
 }
 
 /** Translates one thing and puts the result in the world. The user can undo it in one step. */
-export async function translate(store: CodexStore, target: Target, from: Lang, to: Lang, care: Care, onProgress: (p: Progress) => void): Promise<void> {
+export async function translate(store: CodexStore, target: Target, from: Lang, to: Lang, level: string | undefined, onProgress: (p: Progress) => void): Promise<void> {
   const ai = store.repository.ai
   if (!ai) throw new Error(t('Translation needs the online version of Canon.'))
   const world = store.world
@@ -251,7 +250,7 @@ export async function translate(store: CodexStore, target: Target, from: Lang, t
       const flaws = new Map<number, string>()
       // Whatever the provider promises, nothing is used before it is checked here. Only the parts that fail are asked for again.
       for (let tries = 0; tries < TRIES && wanted.length; tries++) {
-        const said = await ai.translate(job.system, promptFor(job, wanted, flaws), wanted.length, care)
+        const said = await ai.translate(job.system, promptFor(job, wanted, flaws), wanted.length, level)
         wanted = wanted.filter((i, n) => {
           answers[i] = said[n]?.trim() ?? ''
           const flaw = flawIn(job.segments[i].markup, answers[i])

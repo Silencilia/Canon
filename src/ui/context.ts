@@ -67,22 +67,23 @@ export function savedWritingLang(): Lang | undefined {
 }
 export const saveWritingLang = (lang: Lang) => localStorage.setItem(WRITING, lang)
 
+export function readPreference<T>(name: string, initial: T): T {
+  try {
+    const saved = localStorage.getItem(`canon.view.${name}`)
+    return saved ? (JSON.parse(saved) as T) : initial
+  } catch {
+    return initial
+  }
+}
+
 /** Small view preferences, such as which categories are folded. Not part of the world. */
 export function usePreference<T>(name: string, initial: T): [T, (next: T) => void] {
-  const key = `canon.view.${name}`
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const saved = localStorage.getItem(key)
-      return saved ? (JSON.parse(saved) as T) : initial
-    } catch {
-      return initial
-    }
-  })
+  const [value, setValue] = useState<T>(() => readPreference(name, initial))
   return [
     value,
     (next) => {
       setValue(next)
-      localStorage.setItem(key, JSON.stringify(next))
+      localStorage.setItem(`canon.view.${name}`, JSON.stringify(next))
     },
   ]
 }

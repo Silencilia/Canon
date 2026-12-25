@@ -1,4 +1,4 @@
-import { complete, listModels, ProviderError, PROVIDERS, translate, type Care, type Failure } from './providers.ts'
+import { complete, listModels, ProviderError, PROVIDERS, translate, type Failure } from './providers.ts'
 
 /** What the function needs from Supabase. index.ts connects it to the real one. */
 export interface Keys {
@@ -22,7 +22,7 @@ const LONGEST = 200_000
 const MOST = 200
 
 /** Each trouble has its own status, so that Supabase's own request log shows what went wrong without anything being logged here. */
-const STATUS: Record<Failure, number> = { bad_key: 403, no_model: 404, rate_limited: 429, refused: 422, cut_off: 422, no_format: 422, bad_format: 502, busy: 503, timeout: 504, too_long: 413, provider_failed: 502 }
+const STATUS: Record<Failure, number> = { bad_key: 403, no_model: 404, rate_limited: 429, refused: 422, cut_off: 422, no_level: 422, no_format: 422, bad_format: 502, busy: 503, timeout: 504, too_long: 413, provider_failed: 502 }
 
 const answer = (body: unknown, status = 200) => Response.json(body, { status, headers: HEADERS })
 const refuse = (error: string, status = 400) => answer({ error }, status)
@@ -44,15 +44,15 @@ export async function handle(request: Request, keys: Keys): Promise<Response> {
 
     const raw = await request.text()
     if (raw.length > LONGEST) return refuse('too_long', 413)
-    const { action, provider, key, model, system, prompt, count, care = 'balanced' } = JSON.parse(raw) as Record<string, unknown>
+    const { action, provider, key, model, system, prompt, count, level } = JSON.parse(raw) as Record<string, unknown>
     const mine = async () => answer({ keys: (await keys.list(user)).map(({ in_use, ...k }) => ({ ...k, inUse: in_use })) })
 
     if (action === 'keys') return await mine()
     if (action === 'complete' || action === 'translate') {
-      if (typeof system !== 'string' || typeof prompt !== 'string' || !['quick', 'balanced', 'thorough'].includes(care as string)) return refuse('bad_request')
+      if (typeof system !== 'string' || typeof prompt !== 'string' || (level !== undefined && !/^[a-z]{1,12}$/.test(String(level)))) return refuse('bad_request')
       const saved = await keys.read(user)
       if (!saved) return refuse('no_key')
-      const ask = { model: saved.model, system, prompt, care: care as Care }
+      const ask = { model: saved.model, system, prompt, level: level as string | undefined }
       if (action === 'complete') return answer({ text: await complete(saved.provider, saved.key, ask) })
       if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > MOST) return refuse('bad_request')
       return answer({ segments: await translate(saved.provider, saved.key, ask, count as number) })
@@ -70,7 +70,7 @@ export async function handle(request: Request, keys: Keys): Promise<Response> {
       case 'models': {
         const saved = await keys.read(user, provider)
         if (!saved) return refuse('no_key')
-        return answer({ models: await listModels(provider, saved.key) })
+        return answer(await listModels(provider, saved.key))
       }
       case 'use':
         if (typeof model !== 'string' || !/^[\w.:/-]{1,100}$/.test(model)) return refuse('bad_request')

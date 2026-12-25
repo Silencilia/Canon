@@ -1,6 +1,5 @@
 import type { CodexStore } from '../data/store'
 import type { Lang } from '../data/text'
-import type { Care } from './service'
 import { translate, type Progress, type Target } from './translate'
 
 type State = { progress: Progress } | { error: string }
@@ -22,12 +21,12 @@ export const watchJobs = (listener: () => void) => {
 }
 export const dismissJob = (key: string) => set(key, null)
 
-export async function startJob(store: CodexStore, target: Target, from: Lang, to: Lang, care: Care) {
+export async function startJob(store: CodexStore, target: Target, from: Lang, to: Lang, level?: string) {
   const key = jobKey(target, to)
   if ('progress' in (jobs.get(key) ?? {})) return
   set(key, { progress: { done: 0, of: 1 } })
   try {
-    await translate(store, target, from, to, care, (progress) => set(key, { progress }))
+    await translate(store, target, from, to, level, (progress) => set(key, { progress }))
     set(key, null)
   } catch (e) {
     set(key, { error: e instanceof Error ? e.message : String(e) })
