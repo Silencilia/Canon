@@ -4,7 +4,7 @@ import { cloudAi } from '../ai/service'
 import { migrate } from './migrate'
 import { sameWorld, type Repository, type WorldInfo } from './repository'
 import { changesBetween, worldFromRows } from './rows'
-import { storedSample } from './sample'
+import { sampleWorld } from './sample'
 import type { World } from './types'
 
 /** The shape of the data this version reads and writes. The database refuses any other, so an old copy cannot damage a world. */
@@ -106,7 +106,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
       const open = all.find((w) => w.id === localStorage.getItem(OPEN_KEY)) ?? all[0]
       const world = open && (await fetchWorld(open.id))
       if (world) return world
-      const first = await storedSample(putImage)
+      const first = sampleWorld()
       await save(first)
       return first
     },

@@ -1,7 +1,7 @@
-import { describe, expect, it, test, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { formatDate, parseDate } from '../src/data/dates'
 import { castOf, continuityIssues, scenesInOrder, timeJump } from '../src/data/derive'
-import { sampleWorld, storedSample } from '../src/data/sample'
+import { sampleWorld } from '../src/data/sample'
 import { WORDS } from '../src/data/sampleText'
 import { CLASS_IDS } from '../src/data/taxonomy'
 import { LANGS, langOf, plainText } from '../src/data/text'
@@ -39,7 +39,7 @@ describe('the sample world', () => {
   })
   it('uses every field', () => {
     const used = <T extends object>(items: T[]) => new Set(items.flatMap((x) => Object.keys(x)))
-    expect(used(entries)).toEqual(new Set(['id', 'typeId', 'texts', 'aliases', 'imageId', 'folderId', 'order', 'unique', 'start', 'end', 'involved']))
+    expect(used(entries)).toEqual(new Set(['id', 'typeId', 'texts', 'aliases', 'folderId', 'order', 'unique', 'start', 'end', 'involved']))
     expect(used(relations)).toEqual(new Set(['id', 'from', 'to', 'typeId', 'start', 'end', 'secret']))
     expect(used(scenes)).toEqual(new Set(['id', 'chapterId', 'texts', 'status', 'povId', 'placeId', 'eventIds', 'date']))
     expect(used(calendars)).toEqual(new Set(['id', 'name', 'abbr', 'aliases', 'anchor', 'yearLength', 'months', 'monthDays', 'monthNames', 'note']))
@@ -81,14 +81,4 @@ describe('the sample world', () => {
     }
     expect(Object.keys(WORDS).sort()).toEqual(items.map((x) => x.id).sort())
   })
-})
-
-test('the sample still opens when its pictures cannot be stored', async () => {
-  const kept: Blob[] = []
-  const stored = await storedSample(async (_, image) => void kept.push(image))
-  expect(kept.map((b) => b.type)).toEqual(['image/svg+xml', 'image/svg+xml', 'image/svg+xml'])
-  expect(stored.entries.filter((e) => e.imageId)).toHaveLength(3)
-  const without = await storedSample(vi.fn().mockRejectedValue(new Error('offline')))
-  expect(without.entries.filter((e) => e.imageId)).toEqual([])
-  expect(without.entries).toHaveLength(stored.entries.length)
 })

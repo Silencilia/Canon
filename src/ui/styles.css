@@ -132,8 +132,6 @@ h3 { display: flex; justify-content: space-between; align-items: baseline; font-
 .other-text .prose { min-height: 0; }
 .promote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--quiet); }
 .promote button { font-size: 13px; padding: 1px 9px; color: var(--text); }
-.peek .segments { display: flex; width: max-content; margin-bottom: 8px; font-size: 12px; }
-.peek .segments + .text { display: block; }
 
 /* Settings */
 .settings { max-width: 620px; margin: 0 auto; }

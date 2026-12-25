@@ -3,10 +3,6 @@ import { linkAttrs } from '../editor/entryLink'
 import { buildIndex, findNames } from '../linking/match'
 import type { Calendar, WorldDate } from './dates'
 import { defaultFamilies, defaultRelationTypes } from './relationKinds'
-import type { Repository } from './repository'
-import shelfArt from './sampleArt/shelf.svg?raw'
-import engineArt from './sampleArt/engine.svg?raw'
-import jackdawArt from './sampleArt/jackdaw.svg?raw'
 import { WORDS } from './sampleText'
 import { defaultTypes, NOTE } from './taxonomy'
 import { LANGS, langOf, newTexts, textIn, type Lang, type Texts } from './text'
@@ -14,7 +10,7 @@ import type { AliasKind, Chapter, Entry, Moment, Relation, Scene, Storyline, Wor
 
 /**
  * The world a new user starts with. It is small enough to read in one sitting, and uses
- * every class, type and field at least once, which a test checks. Its words are in sampleText.ts.
+ * every class, type and field but the picture at least once, which a test checks. Its words are in sampleText.ts.
  */
 
 const CALENDARS: Calendar[] = [
@@ -112,12 +108,12 @@ export function sampleWorld(): World {
     entry('dorrit', 'returned', ['Dorrit', '多丽特'], { start: crown(274) }),
     entry('hush', 'deity', ['Hush']),
     entry('bracken', 'monster', ['The king’s hound', '国王的猎犬'], { start: crown(306, about) }),
-    entry('tuppence', 'other-character', [], { start: crown(309), imageId: 'jackdaw' }),
+    entry('tuppence', 'other-character', [], { start: crown(309) }),
 
     entry('askeford', 'city', [], { start: crown(-300, { precision: 'century' }) }),
     entry('drying', 'building', ['Drying House'], { start: thaw(3) }),
     entry('orrery', 'building', [], { start: crown(201, { precision: 'decade' }) }),
-    entry('shelf', 'location', [], { imageId: 'shelf' }),
+    entry('shelf', 'location'),
 
     entry('wardens', 'organization', ['Thaw Wardens', 'Wardens'], { start: thaw(3) }),
     entry('crew', 'organization', ['Fourth Crew'], { start: thaw(14) }),
@@ -129,7 +125,7 @@ export function sampleWorld(): World {
     entry('almanac', 'item', ['Last Almanac'], { unique: true, start: crown(296), end: crown(312, day(8, 31)) }),
     entry('salts', 'item', ['暖盐']),
     entry('saw', 'equipment', [], { unique: true, start: thaw(18) }),
-    entry('patience', 'mech', [['Timber Walker Nine', 'former']], { unique: true, start: ice(288, about), imageId: 'engine' }),
+    entry('patience', 'mech', [['Timber Walker Nine', 'former']], { unique: true, start: ice(288, about) }),
 
     entry('right', 'concept', ['Right of Return'], { start: thaw(8) }),
     entry('fever', 'concept', ['Red fever']),
@@ -254,25 +250,6 @@ export function sampleWorld(): World {
     scenes,
     positions: Object.fromEntries(Object.entries(PLACES).map(([id, [x, y]]) => [id, { x, y }])),
   }
-}
-
-const ART: Record<string, string> = { shelf: shelfArt, engine: engineArt, jackdaw: jackdawArt }
-
-/** The sample world with its pictures stored, so that they are the user's own like any other. */
-export async function storedSample(putImage: Repository['putImage']): Promise<World> {
-  const world = sampleWorld()
-  const entries = world.entries.map(async ({ imageId, ...entry }): Promise<Entry> => {
-    if (!imageId) return entry
-    const id = crypto.randomUUID()
-    try {
-      await putImage(id, new Blob([ART[imageId]], { type: 'image/svg+xml' }))
-      return { ...entry, imageId: id }
-    } catch {
-      // A picture is not worth keeping someone out of the app for.
-      return entry
-    }
-  })
-  return { ...world, entries: await Promise.all(entries) }
 }
 
 export const chapterName = (n: number, lang: Lang) => (lang === 'zh' ? `第${n}章` : `Chapter ${n}`)
