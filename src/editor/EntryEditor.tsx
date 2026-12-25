@@ -1,9 +1,11 @@
+import { t } from '../i18n'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import type { CodexStore } from '../data/store'
-import { mainName, typeOf } from '../data/types'
+import { textIn, shown, type Lang } from '../data/text'
+import { mainName, typeName } from '../data/types'
 import { searchNames, suggest, type Suggestion } from '../linking/match'
 import { EntryLink, linkAttrs } from './entryLink'
 import { SuggestPlugin, type SuggestHandlers, type TypingContext } from './suggestPlugin'
@@ -27,6 +29,8 @@ interface Props {
   /** The entry the text belongs to, which is never offered as a link to itself. */
   selfId?: string
   label: string
+  /** The language the text is in. */
+  lang: Lang
   placeholder?: string
   body: JSONContent | null
   onBody(body: JSONContent): void
@@ -34,7 +38,7 @@ interface Props {
   onOpen(id: string): void
 }
 
-export function LinkedEditor({ docId, selfId, label, placeholder, body, onBody, store, onOpen }: Props) {
+export function LinkedEditor({ docId, selfId, label, lang, placeholder, body, onBody, store, onOpen }: Props) {
   const [popup, setPopup] = useState<Popup | null>(null)
   // The editor's plugin outlives any one render, so it reads the current popup from here.
   const popupRef = useRef<Popup | null>(null)
@@ -49,7 +53,7 @@ export function LinkedEditor({ docId, selfId, label, placeholder, body, onBody, 
   const handlers = useMemo<SuggestHandlers>(
     () => ({
       onContext(context, view) {
-        const items = context ? itemsFor(context, store, selfId) : []
+        const items = context ? itemsFor(context, store, selfId, lang) : []
         if (!context || !items.length) {
           dismissed.current = null
           return show(null)
@@ -82,14 +86,14 @@ export function LinkedEditor({ docId, selfId, label, placeholder, body, onBody, 
         return false
       },
     }),
-    [store, selfId],
+    [store, selfId, lang],
   )
 
   const editor = useEditor(
     {
-      extensions: [StarterKit.configure({ link: false }), EntryLink.configure({ store }), SuggestPlugin.configure({ handlers })],
+      extensions: [StarterKit.configure({ link: false }), EntryLink.configure({ store, lang }), SuggestPlugin.configure({ handlers })],
       content: body ?? '',
-      editorProps: { attributes: { class: 'prose', 'aria-label': label, spellcheck: 'false' } },
+      editorProps: { attributes: { class: 'prose', 'aria-label': label, lang, spellcheck: 'false' } },
       onUpdate: ({ editor }) => onBodyRef.current(editor.getJSON()),
     },
     [docId],
@@ -107,7 +111,7 @@ export function LinkedEditor({ docId, selfId, label, placeholder, body, onBody, 
       .focus()
       .insertContentAt(
         { from: from.cursor - length, to: from.cursor },
-        { type: 'entryLink', attrs: linkAttrs(mainName(target), target.id, label) },
+        { type: 'entryLink', attrs: linkAttrs(textIn(target, lang).title, target.id, label) },
       )
       .run()
   }
@@ -132,24 +136,47 @@ export function LinkedEditor({ docId, selfId, label, placeholder, body, onBody, 
           if (id && store.get(id)) onOpen(id)
         }}
       />
-      {popup && <Dropdown popup={popup} store={store} onPick={(item) => accept(popup, item)} />}
+      {popup && <Dropdown popup={popup} store={store} lang={lang} onPick={(item) => accept(popup, item)} />}
       {editor && unlinked.length > 0 && !popup && (
         <div className="unlinked">
           <span>
-            {unlinked.length === 1 ? '1 name is' : `${unlinked.length} names are`} not linked:{' '}
-            {[...new Set(unlinked.map((u) => u.name))].slice(0, 6).join(', ')}
+            {unlinked.length === 1 ? t('1 name is not linked:') : t('{n} names are not linked:', { n: unlinked.length })}{' '}
+            {[...new Set(unlinked.map((u) => u.name))].slice(0, 6).join(t(', '))}
           </span>
-          <button onClick={() => linkAll(editor, unlinked)}>{unlinked.length === 1 ? 'Link it' : 'Link all'}</button>
+          <button onClick={() => linkAll(editor, unlinked, lang)}>{unlinked.length === 1 ? t('Link it') : t('Link all')}</button>
         </div>
       )}
     </div>
   )
 }
 
-function itemsFor(context: TypingContext, store: CodexStore, selfId: string | undefined): Item[] {
+/** A text that is only read, such as the other language's while writing this one. */
+export function LinkedText({ docId, label, lang, body, store, onOpen }: Pick<Props, 'docId' | 'label' | 'lang' | 'body' | 'store'> & { onOpen?(id: string): void }) {
+  const editor = useEditor(
+    {
+      extensions: [StarterKit.configure({ link: false }), EntryLink.configure({ store, lang })],
+      content: body ?? '',
+      editable: false,
+      editorProps: { attributes: { class: 'prose ghost', 'aria-label': label, lang } },
+    },
+    [docId],
+  )
+  return (
+    <EditorContent
+      className="linked-text"
+      editor={editor}
+      onClick={(e) => {
+        const id = (e.target as HTMLElement).closest<HTMLElement>('.entry-link')?.dataset.entryId
+        if (id && store.get(id)) onOpen?.(id)
+      }}
+    />
+  )
+}
+
+function itemsFor(context: TypingContext, store: CodexStore, selfId: string | undefined, lang: Lang): Item[] {
   const index = store.index.filter((n) => n.entry.id !== selfId)
   if (!context.at) return suggest(index, context.textBefore).map((suggestion) => ({ kind: 'entry', suggestion }))
-  const found = searchNames(index, context.at)
+  const found = searchNames(index, context.at, lang)
   const items: Item[] = found.map((suggestion) => ({ kind: 'entry', suggestion }))
   const name = context.at.query.trim()
   // Several words with no match means the writer has moved on from the @.
@@ -158,7 +185,7 @@ function itemsFor(context: TypingContext, store: CodexStore, selfId: string | un
   return items
 }
 
-function Dropdown({ popup, store, onPick }: { popup: Popup; store: CodexStore; onPick(item: Item): void }) {
+function Dropdown({ popup, store, lang, onPick }: { popup: Popup; store: CodexStore; lang: Lang; onPick(item: Item): void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ left: popup.left, top: popup.bottom + 6 })
   useLayoutEffect(() => {
@@ -171,7 +198,7 @@ function Dropdown({ popup, store, onPick }: { popup: Popup; store: CodexStore; o
   }, [popup])
 
   return (
-    <div ref={ref} className="dropdown" style={place} role="listbox" aria-label="Matching entries">
+    <div ref={ref} className="dropdown" style={place} role="listbox" aria-label={t('Matching entries')}>
       {popup.items.map((item, i) => (
         <div
           key={item.kind === 'create' ? 'create' : item.suggestion.entry.id}
@@ -185,21 +212,21 @@ function Dropdown({ popup, store, onPick }: { popup: Popup; store: CodexStore; o
           }}
         >
           {item.kind === 'create' ? (
-            <span className="option-name">Create “{item.name}”</span>
+            <span className="option-name">{t('Create “{name}”', { name: item.name })}</span>
           ) : (
             <>
               <span className="option-name">
                 {item.suggestion.name}
-                {item.suggestion.name !== mainName(item.suggestion.entry) && <em>{mainName(item.suggestion.entry)}</em>}
+                {item.suggestion.name !== mainName(item.suggestion.entry, lang) && <em>{mainName(item.suggestion.entry, lang)}</em>}
               </span>
-              <span className="option-type">{typeOf(store.world, item.suggestion.entry)?.name}</span>
-              {item.suggestion.entry.summary && <span className="option-summary">{item.suggestion.entry.summary}</span>}
+              <span className="option-type">{typeName(store.world, item.suggestion.entry)}</span>
+              <span className="option-summary">{shown(item.suggestion.entry, lang, 'summary')}</span>
             </>
           )}
         </div>
       ))}
       <div className="hint">
-        <kbd>Tab</kbd> {popup.explicit && <>or <kbd>Enter</kbd> </>}to link, <kbd>Esc</kbd> to dismiss
+        <kbd>Tab</kbd> {popup.explicit && <>{t('or')} <kbd>Enter</kbd> </>}{t('to link,')} <kbd>Esc</kbd> {t('to dismiss')}
       </div>
     </div>
   )

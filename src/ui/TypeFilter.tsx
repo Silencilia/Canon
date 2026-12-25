@@ -1,3 +1,4 @@
+import { known, t } from '../i18n'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { CLASSES, type ClassId } from '../data/taxonomy'
 import { useCanon, usePreference } from './context'
@@ -29,8 +30,8 @@ export function TypeFilter({ classes, hidden, onChange, children }: { classes: C
     <details ref={box} className="filter">
       <summary>
         <Icon name="filter" size={16} />
-        Filter
-        {off > 0 && <small>{off === 1 ? '1 type hidden' : `${off} types hidden`}</small>}
+        {t('Filter')}
+        {off > 0 && <small>{off === 1 ? t('1 type hidden') : t('{n} types hidden', { n: off })}</small>}
       </summary>
       <div className="filter-panel">
         {classes.map((c) => {
@@ -49,19 +50,19 @@ export function TypeFilter({ classes, hidden, onChange, children }: { classes: C
                   onChange={() => set(ids, shown < ids.length)}
                 />
                 <i className="dot" />
-                {CLASSES[c].name}
+                {t(CLASSES[c].name)}
               </label>
               {types.map((t) => (
                 <label key={t.id} className="check">
                   <input type="checkbox" checked={!hidden.includes(t.id)} onChange={(e) => set([t.id], e.target.checked)} />
-                  {t.name}
+                  {known(t.name)}
                 </label>
               ))}
             </fieldset>
           )
         })}
         {children}
-        {off > 0 && <button className="text" onClick={() => set(offered.map((t) => t.id), true)}>Show everything</button>}
+        {off > 0 && <button className="text" onClick={() => set(offered.map((t) => t.id), true)}>{t('Show everything')}</button>}
       </div>
     </details>
   )

@@ -8,21 +8,23 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { localRepository, type Repository } from './data/repository'
 import { CodexStore } from './data/store'
+import { t } from './i18n'
 import { App } from './ui/App'
+import { savedWritingLang } from './ui/context'
 import './ui/styles.css'
 
 const root = createRoot(document.getElementById('root')!)
 
 async function open(repository: Repository) {
   try {
-    const store = new CodexStore(repository, await repository.load())
+    const store = new CodexStore(repository, await repository.load(), savedWritingLang())
     root.render(
       <StrictMode>
         <App store={store} />
       </StrictMode>,
     )
   } catch (error) {
-    root.render(<p className="error">Canon could not read its saved data: {error instanceof Error ? error.message : String(error)}</p>)
+    root.render(<p className="error">{t('Canon could not read its saved data:')} {error instanceof Error ? error.message : String(error)}</p>)
   }
 }
 

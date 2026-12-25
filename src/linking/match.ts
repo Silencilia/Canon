@@ -1,4 +1,5 @@
-import { isNote, mainName, type Entry } from '../data/types'
+import type { Lang } from '../data/text'
+import { allNames, isNote, mainName, type Entry } from '../data/types'
 
 /**
  * Finds stored names in text. Two jobs:
@@ -45,7 +46,7 @@ export function buildIndex(entries: Entry[]): IndexedName[] {
   return entries
     .filter((e) => !isNote(e))
     .flatMap((entry) =>
-      entry.names
+      allNames(entry)
         .filter((n) => n.text.trim())
         .map((n) => ({ entry, text: n.text.trim(), folded: fold(n.text.trim()) })),
     )
@@ -111,7 +112,7 @@ export function readAtQuery(textBefore: string): AtQuery | null {
 }
 
 /** Matches anywhere in a name, because the @ has already said that a link is wanted. */
-export function searchNames(index: IndexedName[], at: AtQuery, limit = 8): Suggestion[] {
+export function searchNames(index: IndexedName[], at: AtQuery, lang: Lang, limit = 8): Suggestion[] {
   const q = fold(at.query.trim())
   const rank = (n: IndexedName) => {
     if (n.folded === q) return 0
@@ -133,7 +134,7 @@ export function searchNames(index: IndexedName[], at: AtQuery, limit = 8): Sugge
     .map(({ name, rank: r }) => ({
       entry: name.entry,
       // With nothing typed yet, offer the main name.
-      name: q ? name.text : mainName(name.entry),
+      name: q ? name.text : mainName(name.entry, lang),
       length: at.length,
       exact: r === 0,
     }))

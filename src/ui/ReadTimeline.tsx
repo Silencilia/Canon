@@ -1,8 +1,10 @@
+import { t } from '../i18n'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { calendarAt, convertDate, epochs, formatAxis, formatDate, toAxis, yearAt, type WorldDate } from '../data/dates'
 import { entrySpan, type EventTime } from '../data/derive'
+import { shown } from '../data/text'
 import { ENTITY_CLASSES } from '../data/taxonomy'
-import { classOf, mainName, typeOf, type Entry } from '../data/types'
+import { classOf, mainName, typeName, type Entry } from '../data/types'
 import { useCanon, useImageUrl, usePreference } from './context'
 import { bandOf, EventMark, LifeLine, type Extent } from './EventMark'
 import { Icon } from './Icon'
@@ -21,7 +23,7 @@ const LIFE = 76
  * stretches are drawn short.
  */
 export function ReadTimeline({ events, focus, related, told, calendarId, open }: TimelineProps) {
-  const { store, world, asOf, setAsOf } = useCanon()
+  const { store, world, asOf, setAsOf, lang } = useCanon()
   const [followed, setFollowed] = usePreference<string[]>(`followed-${world.id}`, [])
   const { calendars } = world
   const isEvent = !!focus && classOf(world, focus) === 'event'
@@ -106,8 +108,8 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
     <div className="chronicle" style={style}>
       <header className="follow">
         <EntryPicker
-          label="Follow someone or something"
-          placeholder="Follow someone or something"
+          label={t('Follow someone or something')}
+          placeholder={t('Follow someone or something')}
           classes={ENTITY_CLASSES}
           createIn={[]}
           exclude={followed}
@@ -117,13 +119,13 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
           const kept = followed.includes(e.id)
           return (
             <span key={e.id} data-class={classOf(world, e)} data-selected={focus?.id === e.id || undefined}>
-              <button className="name" data-entry-id={e.id} title={mainName(e)} onClick={() => open(e)}>{mainName(e)}</button>
+              <button className="name" data-entry-id={e.id} title={mainName(e, lang)} onClick={() => open(e)}>{mainName(e, lang)}</button>
               <button
                 className="text"
-                aria-label={kept ? `Stop following ${mainName(e)}` : `Keep following ${mainName(e)}`}
+                aria-label={kept ? t('Stop following {name}', { name: mainName(e, lang) }) : t('Keep following {name}', { name: mainName(e, lang) })}
                 onClick={() => setFollowed(kept ? followed.filter((id) => id !== e.id) : [...followed, e.id])}
               >
-                {kept ? <Icon name="close" size={11} /> : 'Follow'}
+                {kept ? <Icon name="close" size={11} /> : t('Follow')}
               </button>
             </span>
           )
@@ -141,7 +143,7 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
                 <Fragment key={time.event.id}>
                   {before && (
                     <p className="since" style={{ height: 10 + 40 * (Math.log1p(since) / Math.log1p(whole)) }}>
-                      {since > Math.max(3, whole * 0.08) && `${Math.round(since)} years later`}
+                      {since > Math.max(3, whole * 0.08) && t('{n} years later', { n: Math.round(since) })}
                     </p>
                   )}
                   <Moment
@@ -163,7 +165,7 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
             {band && <i className="band" style={{ top: band.start, height: band.size, left: left + trackOf[events.indexOf(chosen)] * TRACK + 7, right: (columns.length - 1 - lastInvolved) * LIFE }} />}
             {events.map((e, i) => (
               <div key={e.event.id} className={`spine${related(e.event) ? '' : ' dim'}`} style={{ left: left + trackOf[i] * TRACK }}>
-                <EventMark extent={extent(e)} vertical inert id={e.event.id} label={mainName(e.event)} selected={focus?.id === e.event.id} onOpen={() => open(e.event)} />
+                <EventMark extent={extent(e)} vertical inert id={e.event.id} label={mainName(e.event, lang)} selected={focus?.id === e.event.id} onOpen={() => open(e.event)} />
               </div>
             ))}
             {columns.map((e, i) => {
@@ -176,7 +178,7 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
                   {band && chosen.event.involved?.includes(e.id) && <i className="band here" style={{ top: band.start, height: band.size }} />}
                   <LifeLine vertical from={top} to={bottom} openStart={life.from === null} openEnd={life.to === null} />
                   {own.toSorted((a, b) => b.range.to - b.range.from - (a.range.to - a.range.from)).map((v) => (
-                    <EventMark key={v.event.id} vertical extent={extent(v)} id={v.event.id} label={mainName(v.event)} selected={focus?.id === v.event.id} onOpen={() => open(v.event)} />
+                    <EventMark key={v.event.id} vertical extent={extent(v)} id={v.event.id} label={mainName(v.event, lang)} selected={focus?.id === v.event.id} onOpen={() => open(v.event)} />
                   ))}
                 </div>
               )
@@ -209,9 +211,10 @@ function Moment({ time: { event, range, lasting }, calendars: ids, selected, asi
   open(entry: Entry): void
   onDate(): void
 }) {
-  const { store, world, go } = useCanon()
+  const { store, world, go, lang } = useCanon()
   const { calendars } = world
   const url = useImageUrl(event.imageId)
+  const summary = shown(event, lang, 'summary')
   const involved = (event.involved ?? []).flatMap((id) => store.get(id) ?? [])
   const inCalendar = (date: WorldDate, id: string) => {
     // A calendar that had not begun yet says nothing useful, unless the date was written in it.
@@ -220,11 +223,11 @@ function Moment({ time: { event, range, lasting }, calendars: ids, selected, asi
   }
   return (
     <article className={`moment${aside ? ' aside' : ''}`} data-event={event.id} data-selected={selected || undefined}>
-      <button className="dates" title={`Look at the world in ${formatAxis(range.from, calendars)}`} onClick={onDate}>
+      <button className="dates" title={t('Look at the world in {name}', { name: formatAxis(range.from, calendars) })} onClick={onDate}>
         {ids.map((id) => (
           <span key={id} data-own={event.start!.calendarId === id || undefined}>
             {inCalendar(event.start!, id)}
-            {lasting && inCalendar(event.start!, id) && <small>to {inCalendar(event.end!, id)}</small>}
+            {lasting && inCalendar(event.start!, id) && <small>{t('to {date}', { date: inCalendar(event.end!, id) })}</small>}
           </span>
         ))}
       </button>
@@ -232,12 +235,12 @@ function Moment({ time: { event, range, lasting }, calendars: ids, selected, asi
       <div className="card" onClick={(e) => !(e.target as Element).closest('button') && open(event)}>
         {url && <img src={url} alt="" />}
         <div>
-          <button className="name" data-entry-id={event.id} aria-pressed={selected} onClick={() => open(event)}>{mainName(event)}</button>
-          <small className="quiet">{typeOf(world, event)?.name}</small>
+          <button className="name" data-entry-id={event.id} aria-pressed={selected} onClick={() => open(event)}>{mainName(event, lang)}</button>
+          <small className="quiet">{typeName(world, event)}</small>
           {scenes.map((s) => (
-            <button key={s.id} className="scene-badge" title={`Scene ${s.number}: ${s.title}`} onClick={() => go({ view: 'story', sceneId: s.id })}>{s.number}</button>
+            <button key={s.id} className="scene-badge" title={t('Scene {n}: {name}', { n: s.number, name: s.title })} onClick={() => go({ view: 'story', sceneId: s.id })}>{s.number}</button>
           ))}
-          {event.summary && <p>{event.summary}</p>}
+          {summary && <p>{summary}</p>}
           {involved.length > 0 && (
             <div className="chips">
               {involved.map((e) => (

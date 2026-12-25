@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ticksBetween } from '../data/dates'
 import { datedEvents, entrySpan, eventTime } from '../data/derive'
@@ -10,7 +11,7 @@ const MOST = 8
 
 /** A small timeline under an entry: its own life and events, or an event across everyone involved. */
 export function EntryTimeline({ entry }: { entry: Entry }) {
-  const { store, world, go } = useCanon()
+  const { store, world, go, lang } = useCanon()
   const ref = useRef<HTMLDivElement>(null)
   const [fullWidth, setWidth] = useState(0)
   const event = classOf(world, entry) === 'event'
@@ -39,22 +40,22 @@ export function EntryTimeline({ entry }: { entry: Entry }) {
   return (
     <section className="timeline-preview">
       <h3>
-        Timeline
-        <button className="text" onClick={() => open(entry)}>See on timeline</button>
+        {t('Timeline')}
+        <button className="text" onClick={() => open(entry)}>{t('See on timeline')}</button>
       </h3>
       <div className="entry-timeline" ref={ref}>
         <div className="ticks" style={{ width }}>
           {ticksBetween(from, to, (90 / width) * (to - from), world.calendars)
-            .filter((t) => x(t.at) < width - 40)
-            .map((t) => (
-              <span key={t.at} style={{ left: x(t.at) }}>{t.text}</span>
+            .filter((tick) => x(tick.at) < width - 40)
+            .map((tick) => (
+              <span key={tick.at} style={{ left: x(tick.at) }}>{tick.text}</span>
             ))}
           {band && <i className="band" style={{ left: band.start, width: band.size, top: 0, bottom: 20 }} />}
         </div>
         {event && !rows.length && (
           <div className="row-line">
             <div className="track">
-              <EventMark extent={extentOf(time!, x)} id={entry.id} label={mainName(entry)} selected onOpen={() => open(entry)} />
+              <EventMark extent={extentOf(time!, x)} id={entry.id} label={mainName(entry, lang)} selected onOpen={() => open(entry)} />
             </div>
           </div>
         )}
@@ -63,17 +64,17 @@ export function EntryTimeline({ entry }: { entry: Entry }) {
           const own = events.filter((e) => e.event.involved?.includes(r.id))
           return (
             <div key={r.id} className="row-line" data-class={classOf(world, r)}>
-              {names > 0 && <button data-entry-id={r.id} title={mainName(r)} onClick={() => go({ entryId: r.id })}>{mainName(r)}</button>}
+              {names > 0 && <button data-entry-id={r.id} title={mainName(r, lang)} onClick={() => go({ entryId: r.id })}>{mainName(r, lang)}</button>}
               <div className="track">
                 <LifeLine from={x(life.from ?? own[0]?.range.from ?? from)} to={x(life.to ?? to)} openStart={life.from === null} openEnd={life.to === null} />
                 {own.toSorted((a, b) => b.range.to - b.range.from - (a.range.to - a.range.from)).map((v) => (
-                  <EventMark key={v.event.id} extent={extentOf(v, x)} id={v.event.id} label={mainName(v.event)} selected={v.event.id === entry.id} onOpen={() => open(v.event)} />
+                  <EventMark key={v.event.id} extent={extentOf(v, x)} id={v.event.id} label={mainName(v.event, lang)} selected={v.event.id === entry.id} onOpen={() => open(v.event)} />
                 ))}
               </div>
             </div>
           )
         })}
-        {rows.length > MOST && <p className="quiet">And {rows.length - MOST} more</p>}
+        {rows.length > MOST && <p className="quiet">{t('And {n} more', { n: rows.length - MOST })}</p>}
       </div>
     </section>
   )

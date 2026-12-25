@@ -1,8 +1,9 @@
+import { t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { calendarAt, dateAt, formatAxis } from '../data/dates'
 import { allScenes, datedEvents, entrySpan, type EventTime } from '../data/derive'
 import { ENTITY_CLASSES } from '../data/taxonomy'
-import { classOf, isNote, mainName, type Entry } from '../data/types'
+import { classOf, isNote, mainName, titleOf, type Entry } from '../data/types'
 import { Calendars } from './Calendars'
 import { CompareTimeline, precisionOf, zoomed, type Span } from './CompareTimeline'
 import { ReadTimeline } from './ReadTimeline'
@@ -23,7 +24,7 @@ export interface TimelineProps {
 }
 
 export function TimelineView() {
-  const { store, world, place, go, asOf, setAsOf } = useCanon()
+  const { store, world, place, go, asOf, setAsOf, lang } = useCanon()
   const [reading, setReading] = usePreference('timeline-reading', true)
   const [settings, setSettings] = useState(false)
   const [calendarId, setCalendarId] = usePreference('years-in', '')
@@ -36,7 +37,7 @@ export function TimelineView() {
     const order = new Map(ENTITY_CLASSES.flatMap((c) => world.types.filter((t) => t.classId === c)).map((t, i) => [t.id, i]))
     return world.entries
       .filter((e) => order.has(e.typeId) && !hidden.includes(e.typeId) && (e.start || e.end || events.some((x) => x.event.involved?.includes(e.id))))
-      .sort((a, b) => order.get(a.typeId)! - order.get(b.typeId)! || mainName(a).localeCompare(mainName(b)))
+      .sort((a, b) => order.get(a.typeId)! - order.get(b.typeId)! || mainName(a, lang).localeCompare(mainName(b, lang), lang))
   }, [world, events, hidden])
 
   const all = useMemo<Span>(() => {
@@ -71,7 +72,7 @@ export function TimelineView() {
   const told = useMemo(() => {
     const map: TimelineProps['told'] = new Map()
     for (const { scene, number } of allScenes(world)) {
-      for (const id of scene.eventIds) map.set(id, [...(map.get(id) ?? []), { id: scene.id, number, title: scene.title }])
+      for (const id of scene.eventIds) map.set(id, [...(map.get(id) ?? []), { id: scene.id, number, title: titleOf(scene, lang) }])
     }
     return map
   }, [world])
@@ -86,7 +87,7 @@ export function TimelineView() {
 
   const addEvent = () => {
     const at = asOf ?? (reading ? (focusTime ?? events.at(-1))?.range.from : (span.from + span.to) / 2) ?? 1
-    const event = store.createEntry('New event', store.firstType('event'), {
+    const event = store.createBlank(store.firstType('event'), {
       start: dateAt(at, calendarAt(at, world.calendars, calendarId).id, world.calendars, reading ? 'year' : precisionOf(span)),
       involved: focus && classOf(world, focus) !== 'event' ? [focus.id] : [],
     })
@@ -97,66 +98,66 @@ export function TimelineView() {
     <div className="with-peek">
       <main className="timeline">
         <header className="toolbar">
-          <h1>Timeline</h1>
-          <div className="switch" role="group" aria-label="Way of looking">
-            <button aria-pressed={reading} onClick={() => setReading(true)}>Read</button>
-            <button aria-pressed={!reading} onClick={() => setReading(false)}>Compare</button>
+          <h1>{t('Timeline')}</h1>
+          <div className="switch" role="group" aria-label={t('Way of looking')}>
+            <button aria-pressed={reading} onClick={() => setReading(true)}>{t('Read')}</button>
+            <button aria-pressed={!reading} onClick={() => setReading(false)}>{t('Compare')}</button>
           </div>
-          <button onClick={addEvent}>New event</button>
+          <button onClick={addEvent}>{t('New event')}</button>
           <TypeFilter classes={[...ENTITY_CLASSES, 'event']} hidden={hidden} onChange={setHidden} />
           <span className="spacer" />
           {!reading && (
             <>
-              <button aria-label="Zoom out" onClick={() => setSpan(zoomed(span, 1.5))}>−</button>
-              <button aria-label="Zoom in" onClick={() => setSpan(zoomed(span, 1 / 1.5))}>+</button>
+              <button aria-label={t('Zoom out')} onClick={() => setSpan(zoomed(span, 1.5))}>−</button>
+              <button aria-label={t('Zoom in')} onClick={() => setSpan(zoomed(span, 1 / 1.5))}>+</button>
               {focusTime && (
                 <button
-                  title="Zoom in on the selected event"
+                  title={t('Zoom in on the selected event')}
                   onClick={() => {
                     const { from, to } = focusTime.range
                     const room = Math.max((to - from) * 0.8, 10 / 365)
                     setSpan({ from: from - room, to: to + room })
                   }}
                 >
-                  Selected
+                  {t('Selected')}
                 </button>
               )}
-              <button onClick={() => setSpan(recent)}>Recent</button>
-              <button onClick={() => setSpan(all)}>All</button>
+              <button onClick={() => setSpan(recent)}>{t('Recent')}</button>
+              <button onClick={() => setSpan(all)}>{t('All')}</button>
             </>
           )}
-          <button aria-expanded={settings} onClick={() => setSettings(!settings)}>Calendars</button>
+          <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{t('Calendars')}</button>
         </header>
         {settings && <Calendars shownIn={calendarId} onShowIn={setCalendarId} />}
         {reading ? (
-          events.length ? <ReadTimeline {...shared} /> : <p className="quiet no-events">No events with a date yet. Choose New event to add the first one.</p>
+          events.length ? <ReadTimeline {...shared} /> : <p className="quiet no-events">{t('No events with a date yet. Choose New event to add the first one.')}</p>
         ) : (
           <CompareTimeline {...shared} lives={focusTime && onlyInvolved ? lives.filter((e) => focus!.involved?.includes(e.id)) : lives} last={all.to} span={span} setSpan={setSpan} />
         )}
         <footer className="timeline-foot">
           {asOf !== null ? (
             <p>
-              Looking at {formatAxis(asOf, world.calendars, calendarId)}.{' '}
-              <button className="text" onClick={() => go({ view: 'relations' })}>See relations then</button>{' '}
-              <button className="text" onClick={() => setAsOf(null)}>Clear</button>
+              {t('Looking at {date}.', { date: formatAxis(asOf, world.calendars, calendarId) })}{' '}
+              <button className="text" onClick={() => go({ view: 'relations' })}>{t('See relations then')}</button>{' '}
+              <button className="text" onClick={() => setAsOf(null)}>{t('Clear')}</button>
             </p>
           ) : (
             <p className="quiet">
-              {reading ? 'Click a date to look at the world at that time.' : 'Click a point in time to look at the world then. Drag to move, and hold Ctrl while scrolling to zoom, down to single days.'} A hollow dot means the date is only roughly known.
+              {reading ? t('Click a date to look at the world at that time.') : t('Click a point in time to look at the world then. Drag to move, and hold Ctrl while scrolling to zoom, down to single days.')} {t('A hollow dot means the date is only roughly known.')}
             </p>
           )}
           {!reading && focusTime && (
             <label className="check">
               <input type="checkbox" checked={onlyInvolved} onChange={(e) => setOnlyInvolved(e.target.checked)} />
-              Only those involved
+              {t('Only those involved')}
             </label>
           )}
           {undated.length > 0 && (
             <div className="chips">
-              <span className="quiet">Events without a date</span>
+              <span className="quiet">{t('Events without a date')}</span>
               {undated.map((e) => (
                 <button key={e.id} className="undated" data-entry-id={e.id} onClick={() => shared.open(e)}>
-                  {mainName(e)}
+                  {mainName(e, lang)}
                 </button>
               ))}
             </div>

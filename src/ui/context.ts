@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { CodexStore } from '../data/store'
+import { LANGS, type Lang } from '../data/text'
 
-export type View = 'entries' | 'events' | 'timeline' | 'relations' | 'story'
-export const VIEWS: View[] = ['entries', 'events', 'timeline', 'relations', 'story']
+export type View = 'entries' | 'events' | 'timeline' | 'relations' | 'story' | 'settings'
+export const VIEWS: View[] = ['entries', 'events', 'timeline', 'relations', 'story', 'settings']
 
 /**
  * What the systems share as the user moves between them: the selected
@@ -21,6 +22,8 @@ export interface Canon {
   /** A year on the shared axis, or null for all time. */
   asOf: number | null
   setAsOf(axis: number | null): void
+  /** Changes the language of the app itself. */
+  setAppLang(lang: Lang): void
 }
 
 export const CanonContext = createContext<Canon | null>(null)
@@ -29,7 +32,7 @@ export function useCanon() {
   const canon = useContext(CanonContext)
   if (!canon) throw new Error('useCanon needs a CanonContext')
   const world = useSyncExternalStore(canon.store.subscribe, canon.store.snapshot)
-  return { ...canon, world }
+  return { ...canon, world, lang: canon.store.lang }
 }
 
 function readHash(): Place {
@@ -51,6 +54,18 @@ export function usePlace(): [Place, (next: Partial<Place>) => void] {
   }
   return [place, go]
 }
+
+const WRITING = 'canon.view.writing'
+
+/** The language last written in on this device. */
+export function savedWritingLang(): Lang | undefined {
+  try {
+    return LANGS.find((l) => l === localStorage.getItem(WRITING))
+  } catch {
+    return undefined
+  }
+}
+export const saveWritingLang = (lang: Lang) => localStorage.setItem(WRITING, lang)
 
 /** Small view preferences, such as which categories are folded. Not part of the world. */
 export function usePreference<T>(name: string, initial: T): [T, (next: T) => void] {

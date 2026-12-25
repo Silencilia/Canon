@@ -1,9 +1,10 @@
+import { known, t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatAxis } from '../data/dates'
 import { datedEvents, existsAt, holdsAt } from '../data/derive'
 import { isMutual, reads, relationType, type Side } from '../data/relationKinds'
 import type { ClassId } from '../data/taxonomy'
-import { classOf, isNote, isParticular, mainName, typeOf, type Entry, type Relation, type World } from '../data/types'
+import { classOf, isNote, isParticular, mainName, typeName, type Entry, type Relation, type World } from '../data/types'
 import { useCanon, useImageUrl, usePreference } from './context'
 import { MapMenu, RelationPicker, type MenuItem } from './MapEditing'
 import { boundsBetween, boxPath, boxSelect, insideOf, layOut, RADIUS, regionPath, type MapNode, type Membership, type Point } from './mapLayout'
@@ -60,7 +61,7 @@ interface Draft {
 }
 
 export function RelationsView() {
-  const { store, world, place, go, asOf, setAsOf } = useCanon()
+  const { store, world, place, go, asOf, setAsOf, lang } = useCanon()
   const [hidden, setHidden] = useHiddenTypes('relations')
   const [secrets, setSecrets] = usePreference('show-secrets', true)
   const [region, setRegion] = usePreference<RegionStyle>('region-style', { shape: 'fluid', fluid: 0.6, box: 0.5 })
@@ -83,7 +84,7 @@ export function RelationsView() {
     const nodes = [...new Set([...shown.flatMap((r) => [r.from, r.to]), ...alone])].sort().map((id): MapNode => {
       const entry = store.get(id)!
       const classId = classOf(world, entry)
-      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: classId === 'group' ? textWidth(mainName(entry)) / 2 + 4 : RADIUS }
+      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: classId === 'group' ? textWidth(mainName(entry, lang)) / 2 + 4 : RADIUS }
     })
     return { nodes, links: shown.filter((r) => !inside.includes(r)), memberships: inside.map((r) => ({ member: r.from, group: r.to })) }
   }, [world, store, hidden, unlinked])
@@ -242,7 +243,7 @@ export function RelationsView() {
     // Everything stays where it is, so that a new line does not rearrange the map.
     store.change(
       (w) => ({ ...w, relations: [...w.relations, ...added], positions: { ...w.positions, [to!]: spot, ...Object.fromEntries(points) } }),
-      added.length ? `Added “${reads({ type, forward })}”.` : 'They are already related that way.',
+      added.length ? t('Added “{name}”.', { name: reads({ type, forward }) }) : t('They are already related that way.'),
     )
     setCamera(cam)
   }
@@ -251,12 +252,12 @@ export function RelationsView() {
     const entry = store.get(id)!
     const group = chosen.includes(id) && chosen.length > 1 ? chosen : [id]
     const inside = insideOf(id, belong)
-    const items: MenuItem[] = [{ label: group.length > 1 ? `Relate all ${group.length} to…` : 'Add a relation…', pick: () => setLinking({ from: group, to: null }) }]
+    const items: MenuItem[] = [{ label: group.length > 1 ? t('Relate all {n} to…', { n: group.length }) : t('Add a relation…'), pick: () => setLinking({ from: group, to: null }) }]
     if (group.length === 1) {
-      if (inside.size) items.push({ label: 'Select its members', pick: () => select([...inside]) })
-      items.push({ label: 'Open the full entry', pick: () => go({ view: 'entries', entryId: id }) })
+      if (inside.size) items.push({ label: t('Select its members'), pick: () => select([...inside]) })
+      items.push({ label: t('Open the full entry'), pick: () => go({ view: 'entries', entryId: id }) })
     }
-    setMenu({ at, label: group.length > 1 ? `${group.length} entries` : mainName(entry), items })
+    setMenu({ at, label: group.length > 1 ? t('{n} entries', { n: group.length }) : mainName(entry, lang), items })
   }
   const relationMenu = (id: string, at: Point) => {
     const r = world.relations.find((x) => x.id === id)!
@@ -265,12 +266,12 @@ export function RelationsView() {
     const turns = !isMutual(type) && type.from.includes(classOf(world, to)!) && type.to.includes(classOf(world, from)!)
     setMenu({
       at,
-      label: `${mainName(from)} ${type.forward} ${mainName(to)}`,
+      label: `${mainName(from, lang)} ${known(type.forward)} ${mainName(to, lang)}`,
       items: [
-        { label: 'Change class or type…', pick: () => setDraft({ from: [r.from], to: r.to, relation: id, at, spot: onMap(at) }) },
-        ...(turns ? [{ label: 'Swap direction', pick: () => store.patch('relations', id, { from: r.to, to: r.from }) }] : []),
-        { label: r.secret ? 'Make it known' : 'Make it secret', pick: () => store.patch('relations', id, { secret: !r.secret }) },
-        { label: 'Remove', danger: true, pick: () => store.change((w) => ({ ...w, relations: w.relations.filter((x) => x.id !== id) }), 'Removed the relation.') },
+        { label: t('Change class or type…'), pick: () => setDraft({ from: [r.from], to: r.to, relation: id, at, spot: onMap(at) }) },
+        ...(turns ? [{ label: t('Swap direction'), pick: () => store.patch('relations', id, { from: r.to, to: r.from }) }] : []),
+        { label: r.secret ? t('Make it known') : t('Make it secret'), pick: () => store.patch('relations', id, { secret: !r.secret }) },
+        { label: t('Remove'), danger: true, pick: () => store.change((w) => ({ ...w, relations: w.relations.filter((x) => x.id !== id) }), t('Removed the relation.')) },
       ],
     })
   }
@@ -361,32 +362,32 @@ export function RelationsView() {
     <div className="with-peek">
       <main className="relations">
         <header className="toolbar">
-          <h1>Relations</h1>
+          <h1>{t('Relations')}</h1>
           <TypeFilter classes={MAP_CLASSES} hidden={hidden} onChange={setHidden} />
           <span className="spacer" />
           <label className="check">
             <input type="checkbox" checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
-            Show secrets
+            {t('Show secrets')}
           </label>
           <label className="check">
             <input type="checkbox" checked={unlinked} onChange={(e) => setUnlinked(e.target.checked)} />
-            Show unlinked
+            {t('Show unlinked')}
           </label>
-          <button aria-pressed={managing} onClick={() => setManaging(!managing)}>Relation types</button>
-          <button onClick={() => setCamera(null)}>Fit</button>
+          <button aria-pressed={managing} onClick={() => setManaging(!managing)}>{t('Relation types')}</button>
+          <button onClick={() => setCamera(null)}>{t('Fit')}</button>
           {Object.keys(world.positions).length > 0 && (
             <button
               onClick={() => {
-                store.change((w) => ({ ...w, positions: {} }), 'Arranged the map again.')
+                store.change((w) => ({ ...w, positions: {} }), t('Arranged the map again.'))
                 setCamera(null)
               }}
             >
-              Arrange
+              {t('Arrange')}
             </button>
           )}
         </header>
         <div className="map-area">
-        <svg ref={svg} className="map" data-linking={!!linking || undefined} viewBox={`${cam.left} ${cam.top} ${size.width * unit} ${size.height * unit}`} {...pointer} role="group" aria-label="Map of relations">
+        <svg ref={svg} className="map" data-linking={!!linking || undefined} viewBox={`${cam.left} ${cam.top} ${size.width * unit} ${size.height * unit}`} {...pointer} role="group" aria-label={t('Map of relations')}>
           <defs>
             <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M1 1l5.5 3L1 7" />
@@ -412,12 +413,12 @@ export function RelationsView() {
           {box && <SelectionBox {...box} />}
         </svg>
         {linking ? (
-          <p className="map-hint" role="status">Click the entry to relate to, or an empty spot to find or create one. Esc cancels.</p>
+          <p className="map-hint" role="status">{t('Click the entry to relate to, or an empty spot to find or create one. Esc cancels.')}</p>
         ) : several.length > 1 && (
           <p className="map-hint" role="status">
-            {several.length} selected
-            <button className="text" onClick={() => setLinking({ from: several, to: null })}>Relate them to…</button>
-            <button className="text" onClick={() => select([])}>Clear</button>
+            {t('{n} selected', { n: several.length })}
+            <button className="text" onClick={() => setLinking({ from: several, to: null })}>{t('Relate them to…')}</button>
+            <button className="text" onClick={() => select([])}>{t('Clear')}</button>
           </p>
         )}
         {regions.length > 0 && <RegionBar value={region} onChange={setRegion} />}
@@ -438,12 +439,12 @@ export function RelationsView() {
         </div>
         {!nodes.length && (
           <p className="quiet empty-map">
-            {world.relations.length ? 'Nothing to show. The filter may be hiding it, or the relations only involve places, ideas or generic artifacts.' : 'No relations yet. Turn on “Show unlinked” to see your characters and groups, then double-click one to relate it to another.'}
+            {world.relations.length ? t('Nothing to show. The filter may be hiding it, or the relations only involve places, ideas or generic artifacts.') : t('No relations yet. Turn on “Show unlinked” to see your characters and groups, then double-click one to relate it to another.')}
           </p>
         )}
         <Key edges={edges} />
         <p className="map-tips">
-          Drag right to select what is fully inside the box, or left to select everything it touches. Double-click or right-click an entry to relate it. Pan with the middle button, or hold Space and drag.
+          {t('Drag right to select what is fully inside the box, or left to select everything it touches. Double-click or right-click an entry to relate it. Pan with the middle button, or hold Space and drag.')}
         </p>
         <TimeBar asOf={asOf} setAsOf={setAsOf} />
       </main>
@@ -490,15 +491,15 @@ function Edge({ relation, a, b, bend, named, dim, onHover }: { relation: Relatio
     <g data-relation={relation.id} onPointerEnter={() => onHover(relation.id)} onPointerLeave={() => onHover(null)} className={`edge${dim ? ' dim' : ''}${relation.secret ? ' hush' : ''}`} data-colour={world.relationFamilies.find((f) => f.id === type.familyId)?.colour ?? 8}>
       <path className="hit" d={path} />
       <path d={path} markerStart={mutual ? 'url(#arrow)' : undefined} markerEnd="url(#arrow)" />
-      {named && <text x={label.x} y={label.y + 3}>{type.forward}</text>}
+      {named && <text x={label.x} y={label.y + 3}>{known(type.forward)}</text>}
     </g>
   )
 }
 
 function NodeMark({ entry, shape, at, selected, dim, onHover, onOpen }: { entry: Entry; shape: MapNode['shape']; at: Point; selected: boolean; dim: boolean; onHover(id: string | null): void; onOpen(): void }) {
-  const { world } = useCanon()
+  const { world, lang } = useCanon()
   const url = useImageUrl(entry.imageId)
-  const name = mainName(entry)
+  const name = mainName(entry, lang)
   const outline = shape === 'circle' ? `M${-RADIUS} 0a${RADIUS} ${RADIUS} 0 1 0 ${RADIUS * 2} 0a${RADIUS} ${RADIUS} 0 1 0 ${-RADIUS * 2} 0` : `M0 ${-DIAMOND}L${DIAMOND} 0L0 ${DIAMOND}L${-DIAMOND} 0Z`
   const size = shape === 'circle' ? RADIUS : DIAMOND
   return (
@@ -510,7 +511,7 @@ function NodeMark({ entry, shape, at, selected, dim, onHover, onOpen }: { entry:
       transform={`translate(${at.x} ${at.y})`}
       role="button"
       tabIndex={0}
-      aria-label={`${name}, ${typeOf(world, entry)?.name}`}
+      aria-label={`${name}, ${typeName(world, entry)}`}
       aria-pressed={selected}
       onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       onPointerEnter={() => onHover(entry.id)}
@@ -553,13 +554,13 @@ interface RegionStyle {
 function RegionBar({ value, onChange }: { value: RegionStyle; onChange(next: RegionStyle): void }) {
   const fluid = value.shape === 'fluid'
   return (
-    <div className="region-bar" role="group" aria-label="Group shape">
+    <div className="region-bar" role="group" aria-label={t('Group shape')}>
       <div className="switch">
-        <button aria-pressed={fluid} onClick={() => onChange({ ...value, shape: 'fluid' })}>Fluid</button>
-        <button aria-pressed={!fluid} onClick={() => onChange({ ...value, shape: 'box' })}>Box</button>
+        <button aria-pressed={fluid} onClick={() => onChange({ ...value, shape: 'fluid' })}>{t('Fluid')}</button>
+        <button aria-pressed={!fluid} onClick={() => onChange({ ...value, shape: 'box' })}>{t('Box')}</button>
       </div>
       <label>
-        {fluid ? 'Blobbiness' : 'Corners'}
+        {fluid ? t('Blobbiness') : t('Corners')}
         <input type="range" min={0} max={1} step={0.05} value={value[value.shape]} onChange={(e) => onChange({ ...value, [value.shape]: e.target.valueAsNumber })} />
       </label>
     </div>
@@ -571,12 +572,12 @@ function Key({ edges }: { edges: Relation[] }) {
   const { world } = useCanon()
   const used = new Set(edges.map((r) => relationType(world, r.typeId)?.familyId))
   return (
-    <div className="map-key" aria-label="Key">
-      <span data-class="character"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" /></svg>Character</span>
-      <span data-class="artifact"><svg width="14" height="14"><path d="M7 1L13 7L7 13L1 7Z" /></svg>Unique artifact</span>
-      <span data-class="group"><svg width="20" height="14"><rect x="1" y="1" width="18" height="12" rx="6" /></svg>Group and its members</span>
+    <div className="map-key" aria-label={t('Key')}>
+      <span data-class="character"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" /></svg>{t('Character')}</span>
+      <span data-class="artifact"><svg width="14" height="14"><path d="M7 1L13 7L7 13L1 7Z" /></svg>{t('Unique artifact')}</span>
+      <span data-class="group"><svg width="20" height="14"><rect x="1" y="1" width="18" height="12" rx="6" /></svg>{t('Group and its members')}</span>
       {world.relationFamilies.filter((f) => used.has(f.id)).map((f) => (
-        <span key={f.id} data-colour={f.colour}><i />{f.name}</span>
+        <span key={f.id} data-colour={f.colour}><i />{known(f.name)}</span>
       ))}
     </div>
   )
@@ -584,7 +585,7 @@ function Key({ edges }: { edges: Relation[] }) {
 
 /** Steps through history one event at a time. */
 function TimeBar({ asOf, setAsOf }: { asOf: number | null; setAsOf(axis: number | null): void }) {
-  const { world } = useCanon()
+  const { world, lang } = useCanon()
   const events = datedEvents(world)
   if (!events.length) return null
   const reached = asOf === null ? -1 : events.findLastIndex((e) => e.range.from <= asOf)
@@ -593,19 +594,21 @@ function TimeBar({ asOf, setAsOf }: { asOf: number | null; setAsOf(axis: number 
     <footer className="time-bar">
       <label className="check">
         <input type="checkbox" checked={asOf === null} onChange={(e) => setAsOf(e.target.checked ? null : events.at(-1)!.range.from)} />
-        All of time
+        {t('All of time')}
       </label>
       <input
         type="range"
-        aria-label="Moment in history"
-        aria-valuetext={event ? `After ${mainName(event)}` : 'All of time'}
+        aria-label={t('Moment in history')}
+        aria-valuetext={event ? t('After {name}', { name: mainName(event, lang) }) : t('All of time')}
         min={0}
         max={events.length - 1}
         value={asOf === null ? events.length - 1 : Math.max(0, reached)}
         onChange={(e) => setAsOf(events[+e.target.value].range.from)}
       />
       <output>
-        {asOf === null ? 'Showing every relation, past and present' : `${formatAxis(asOf, world.calendars)}${event ? `, after ${mainName(event)}` : ''}`}
+        {asOf === null ? t('Showing every relation, past and present') : event
+            ? t('{date}, after {name}', { date: formatAxis(asOf, world.calendars), name: mainName(event, lang) })
+            : formatAxis(asOf, world.calendars)}
       </output>
     </footer>
   )

@@ -1,0 +1,6 @@
+project_id = "canon"
+
+# The function checks the session itself, with Supabase Auth. The built-in check only
+# understands the older kind of key.
+[functions.ai]
+verify_jwt = false

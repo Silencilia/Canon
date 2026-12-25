@@ -3,17 +3,23 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cloudRepository } from '../src/data/cloud'
+import { migrate } from '../src/data/migrate'
 import { changesBetween } from '../src/data/rows'
 import { sampleWorld } from '../src/data/sample'
 import { CodexStore } from '../src/data/store'
 
 /** The real migration on a real Postgres, with stand-ins for the parts Supabase adds. */
 const SUPABASE = `
-  create role anon; create role authenticated;
-  grant usage on schema public to anon, authenticated;
+  create role anon; create role authenticated; create role service_role bypassrls;
+  grant usage on schema public to anon, authenticated, service_role;
   create schema auth; grant usage on schema auth to authenticated;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+  create schema vault;
+  create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text);
+  create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+  create function vault.create_secret(s text, n text) returns uuid language sql as $$ insert into vault.secrets (secret, name) values (s, n) returning id $$;
+  create function vault.update_secret(i uuid, s text) returns void language sql as $$ update vault.secrets set secret = s where id = i $$;
   create schema storage;
   create table storage.buckets (id text, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (bucket_id text, name text);
@@ -21,6 +27,9 @@ const SUPABASE = `
 `
 const ANN = '00000000-0000-4000-8000-000000000001'
 const BO = '00000000-0000-4000-8000-000000000002'
+const CY = '00000000-0000-4000-8000-000000000003'
+/** A world and the rows it was saved as, both made by the version before texts had languages. */
+const old = JSON.parse(readFileSync(new URL('./world-v3.json', import.meta.url), 'utf8'))
 
 let db: PGlite
 let sent: Record<string, unknown>[] = []
@@ -55,8 +64,16 @@ beforeAll(async () => {
   db = new PGlite()
   await db.exec(SUPABASE)
   const migrations = new URL('../supabase/migrations/', import.meta.url)
-  for (const file of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(file, migrations), 'utf8'))
-  await db.exec(`insert into auth.users values ('${ANN}'), ('${BO}')`)
+  await db.exec(`insert into auth.users values ('${ANN}'), ('${BO}'), ('${CY}')`)
+  for (const file of readdirSync(migrations).sort()) {
+    // A world saved by the version before, to see it come through.
+    if (file.includes('_texts')) {
+      await as(CY)
+      await db.query('select public.save_world($1, $2, $3, 0, $4)', [old.world.id, old.world.name, old.world.positions, old.changes])
+      await db.exec('reset role')
+    }
+    await db.exec(readFileSync(new URL(file, migrations), 'utf8'))
+  }
 }, 60_000)
 
 beforeEach(() => {
@@ -79,7 +96,7 @@ describe('the database', () => {
     const store = new CodexStore(repository, sampleWorld())
     await store.flush()
     sent = []
-    store.updateEntry('mara', { summary: 'Changed' })
+    store.updateEntry('mara', { unique: true })
     await store.flush()
     expect(sent).toHaveLength(1)
     expect(Object.keys(sent[0])).toEqual(['entries'])
@@ -100,6 +117,41 @@ describe('the database', () => {
     await store.flush()
     expect(store.saveError).toBeNull()
     expect(await cloudRepository(client(ANN), ANN).load(store.world.id)).toEqual(JSON.parse(JSON.stringify(store.world)))
+  })
+
+  it('saves one language without touching the other', async () => {
+    const repository = cloudRepository(client(ANN), ANN)
+    const store = new CodexStore(repository, sampleWorld())
+    await store.flush()
+    const english = store.get('tobin')!.texts.en
+    sent = []
+    store.write('entries', 'tobin', { summary: '改了' }, 'zh')
+    await store.flush()
+    expect(Object.keys(sent[0])).toEqual(['texts'])
+    expect((sent[0].texts as { upsert: { id: string; lang: string }[] }).upsert).toMatchObject([{ id: 'entry_id:tobin:zh', lang: 'zh' }])
+    const loaded = await repository.load(store.world.id)
+    expect(loaded.entries.find((e) => e.id === 'tobin')!.texts).toEqual({ en: english, zh: { title: '', summary: '改了', body: null } })
+    // Emptied again, the language is gone and not left blank.
+    store.write('entries', 'tobin', { summary: '' }, 'zh')
+    await store.flush()
+    expect((await repository.load(store.world.id)).entries.find((e) => e.id === 'tobin')!.texts).toEqual({ en: english })
+  })
+
+  it('brings a world from the version before along, just as a backup of it is read', async () => {
+    const loaded = await cloudRepository(client(CY), CY).load(old.world.id)
+    expect(loaded).toEqual(migrate(old.world))
+    const entry = (id: string) => loaded.entries.find((e) => e.id === id)!
+    expect(entry('zh')).toMatchObject({ texts: { zh: { title: '卢西恩' } }, aliases: [{ text: 'Lucien', kind: 'alias' }, { text: 'Lu', kind: 'former' }] })
+    expect(Object.keys(entry('mixed').texts)).toEqual(['en', 'zh'])
+    expect(entry('blank').texts).toEqual({})
+  })
+
+  it('refuses a copy of the app from before texts had languages', async () => {
+    const { rpc } = client(ANN)
+    const args = { p_id: old.world.id, p_name: 'x', p_positions: {}, p_revision: 0, p_changes: {} }
+    expect((await rpc('save_world', args)).error).toBeTruthy()
+    expect((await rpc('save_world', { ...args, p_format: 3 })).error).toMatchObject({ code: 'PT426' })
+    expect((await rpc('load_world', { p_id: old.world.id })).error).toBeTruthy()
   })
 
   it('has nothing to send when nothing changed', () => {
@@ -148,14 +200,65 @@ describe('the database', () => {
     await expect(bo.save(world)).rejects.toThrow()
     await bo.deleteWorld(world.id)
     await as(BO)
-    const forge = db.query("insert into public.storylines (world_id, id, sort, title) values ($1, 'x', 0, 'x')", [world.id])
+    const forge = db.query("insert into public.storylines (world_id, id, sort) values ($1, 'x', 0)", [world.id])
     await expect(forge).rejects.toThrow('row-level security')
-    for (const t of ['worlds', 'entries', 'relations', 'scenes']) {
+    for (const t of ['worlds', 'entries', 'texts', 'relations', 'scenes']) {
       await as(BO)
       expect((await db.query(`select 1 from public.${t}`)).rows).toEqual([])
       await as(null)
       await expect(db.query(`select 1 from public.${t}`)).rejects.toThrow('permission denied')
     }
     expect(await cloudRepository(client(ANN), ANN).load(world.id)).toEqual(world)
+  })
+})
+
+describe('AI keys', () => {
+  const service = async (sql: string, values: unknown[] = []) => {
+    await db.exec('reset role; set role service_role')
+    return (await db.query<Record<string, unknown>>(sql, values)).rows
+  }
+  const save = (user: string, provider: string, key: string) => service('select public.save_ai_key($1, $2, $3, $4)', [user, provider, key, 'model-1'])
+  const secrets = async () => {
+    await db.exec('reset role')
+    return (await db.query<{ secret: string }>('select secret from vault.secrets order by secret')).rows.map((r) => r.secret)
+  }
+
+  it('can be read by nobody but the function', async () => {
+    await save(ANN, 'openai', 'sk-ann-secret-1234')
+    for (const user of [ANN, BO, null]) {
+      for (const sql of [
+        'select * from public.ai_keys',
+        'delete from public.ai_keys',
+        `select * from public.read_ai_key('${ANN}')`,
+        `select public.save_ai_key('${ANN}', 'xai', 'sk-other', 'm')`,
+        `select public.use_ai_key('${ANN}', 'openai', 'm')`,
+        'select * from vault.secrets',
+        'select * from vault.decrypted_secrets',
+      ]) {
+        await as(user)
+        await expect(db.query(sql), `${user}: ${sql}`).rejects.toThrow('permission denied')
+      }
+    }
+  })
+
+  it('keeps one key in use, and only its last characters outside the vault', async () => {
+    await save(ANN, 'openai', 'sk-ann-secret-5678')
+    await save(ANN, 'anthropic', 'sk-claude-9999')
+    await save(BO, 'openai', 'sk-bo-0000')
+    const rows = await service('select * from public.ai_keys where user_id = $1 order by provider', [ANN])
+    expect(rows).toMatchObject([{ provider: 'anthropic', hint: '9999', in_use: true }, { provider: 'openai', hint: '5678', in_use: false }])
+    expect(JSON.stringify(rows)).not.toContain('secret-')
+    expect(await service('select * from public.read_ai_key($1)', [ANN])).toEqual([{ provider: 'anthropic', model: 'model-1', key: 'sk-claude-9999' }])
+    await service('select public.use_ai_key($1, $2, $3)', [ANN, 'openai', 'model-2'])
+    // A new key keeps the model that was chosen.
+    await save(ANN, 'openai', 'sk-ann-secret-7777')
+    expect(await service('select * from public.read_ai_key($1)', [ANN])).toEqual([{ provider: 'openai', model: 'model-2', key: 'sk-ann-secret-7777' }])
+  })
+
+  it('forgets the secret with the key, and with the account', async () => {
+    await service("delete from public.ai_keys where user_id = $1 and provider = 'openai'", [ANN])
+    expect(await secrets()).toEqual(['sk-bo-0000', 'sk-claude-9999'])
+    await db.query('delete from auth.users where id = $1', [BO])
+    expect(await secrets()).toEqual(['sk-claude-9999'])
   })
 })

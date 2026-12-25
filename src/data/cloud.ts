@@ -1,9 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { t } from '../i18n'
+import { cloudAi } from '../ai/service'
 import { migrate } from './migrate'
 import type { Repository } from './repository'
 import { changesBetween, worldFromRows } from './rows'
 import { sampleWorld } from './sample'
 import type { World } from './types'
+
+/** The shape of the data this version reads and writes. The database refuses any other, so an old copy cannot damage a world. */
+const FORMAT = 4
 
 const EXIT_KEY = 'canon.cloud.unsaved'
 const OPEN_KEY = 'canon.cloud.open'
@@ -22,7 +27,8 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
 
   const fail = (error: { message: string; code?: string } | null) => {
     if (!error) return
-    if (error.code === 'PT409') throw new Error('this world was changed in another window or on another device. Reload to see it. Your changes will open as a separate copy.')
+    if (error.code === 'PT409') throw new Error(t('this world was changed in another window or on another device. Reload to see it. Your changes will open as a separate copy.'))
+    if (error.code === 'PT426' || error.code === 'PGRST202') throw new Error(t('this copy of Canon and the database are different versions. Open the newest copy.'))
     throw new Error(error.message)
   }
   const send = async (world: World) => {
@@ -34,6 +40,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
       p_positions: world.positions,
       p_revision: before?.revision ?? 0,
       p_changes: changesBetween(before?.world ?? null, world),
+      p_format: FORMAT,
     })
     fail(error)
     saved = { world, revision: data as number }
@@ -47,7 +54,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
     return turn
   }
   const fetchWorld = async (id: string): Promise<World | null> => {
-    const { data, error } = await client.rpc('load_world', { p_id: id })
+    const { data, error } = await client.rpc('load_world', { p_id: id, p_format: FORMAT })
     fail(error)
     if (!data) return null
     saved = { world: worldFromRows(data), revision: data.revision }
@@ -70,7 +77,7 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
     await fetchWorld(world.id)
     if (saved && saved.revision !== unsaved.revision) {
       // Someone else saved in between, so neither version may replace the other.
-      const copy = { ...world, id: crypto.randomUUID(), name: `${world.name} (unsaved copy)` }
+      const copy = { ...world, id: crypto.randomUUID(), name: t('{name} (unsaved copy)', { name: world.name }) }
       await save(copy)
       return copy
     }
@@ -80,12 +87,13 @@ export function cloudRepository(client: SupabaseClient, userId: string): Reposit
 
   const imagePath = (id: string) => `${userId}/${id}`
   return {
+    ai: cloudAi(client),
     worlds,
     save,
     async load(id) {
       if (id) {
         const world = await fetchWorld(id)
-        if (!world) throw new Error('That world is no longer there.')
+        if (!world) throw new Error(t('That world is no longer there.'))
         return world
       }
       const recovered = await recover()

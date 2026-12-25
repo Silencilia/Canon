@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseNode } from '@tiptap/pm/model'
-import { mainName } from '../data/types'
+import { textIn, type Lang } from '../data/text'
 import { findNames, type FoundName, type IndexedName } from '../linking/match'
 import { linkAttrs } from './entryLink'
 
@@ -15,12 +15,12 @@ export function findUnlinked(doc: ProseNode, index: IndexedName[], selfId: strin
   return found
 }
 
-export function linkAll(editor: Editor, names: FoundName[]) {
+export function linkAll(editor: Editor, names: FoundName[], lang: Lang) {
   const { tr, schema, doc } = editor.state
   // Last first, so that earlier positions stay correct.
   for (const f of [...names].sort((a, b) => b.from - a.from)) {
     const written = doc.textBetween(f.from, f.to)
-    tr.replaceWith(f.from, f.to, schema.nodes.entryLink.create(linkAttrs(mainName(f.entry), f.entry.id, written)))
+    tr.replaceWith(f.from, f.to, schema.nodes.entryLink.create(linkAttrs(textIn(f.entry, lang).title, f.entry.id, written)))
   }
   editor.view.dispatch(tr)
 }

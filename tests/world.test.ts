@@ -173,18 +173,18 @@ describe('systems together', () => {
   it('catches a character in a scene before their birth', () => {
     const scene = { ...world.scenes[0], eventIds: [], date: parseDate('460', cals)!, povId: 'mara', placeId: undefined }
     expect(castOf(scene, world).map((e) => e.id)).toContain('mara')
-    expect(continuityIssues(scene, world).join()).toContain('Mara Venn is not born until')
-    expect(world.scenes.flatMap((s) => continuityIssues(s, world))).toEqual([])
+    expect(continuityIssues(scene, world, 'en').join()).toContain('Mara Venn is not born until')
+    expect(world.scenes.flatMap((s) => continuityIssues(s, world, 'en'))).toEqual([])
   })
 })
 
 describe('migrate', () => {
   it('keeps prototype entries and adds the new systems', () => {
-    const old = { entries: [{ id: 'scratch', type: 'Note', names: world.entries[0].names, summary: 'mine', body: null }, { id: 'x', type: 'Concept', names: [{ text: 'Mine', kind: 'main' }], summary: '', body: null }] }
+    const old = { entries: [{ id: 'scratch', type: 'Note', names: [{ text: 'Scratchpad', kind: 'main' }], summary: 'mine', body: null }, { id: 'x', type: 'Concept', names: [{ text: 'Mine', kind: 'main' }], summary: '', body: null }] }
     const next = migrate(old)
-    expect(next.version).toBe(3)
+    expect(next.version).toBe(4)
     expect(next.entries.find((e) => e.id === 'x')).toBeTruthy()
-    expect(next.entries[0].summary).toBe('mine')
+    expect(next.entries[0].texts).toEqual({ en: { title: 'Scratchpad', summary: 'mine', body: null } })
     const ids = new Set(next.entries.map((e) => e.id))
     expect(next.relations.every((r) => ids.has(r.from) && ids.has(r.to))).toBe(true)
   })
@@ -207,8 +207,9 @@ describe('migrate', () => {
     expect(toAxis(parseDate('16 B', next.calendars)!, next.calendars).from).toBe(428)
     expect(migrate(next)).toBe(next)
   })
-  it('refuses a file that is not a world', () => {
+  it('refuses a file that is not a world, or is from a later version', () => {
     expect(() => migrate({ hello: 1 })).toThrow()
+    expect(() => migrate({ version: 5, entries: [] })).toThrow('newer version')
   })
 })
 

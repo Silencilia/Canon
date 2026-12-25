@@ -1,33 +1,34 @@
+import { t } from '../i18n'
+import { langFor, textIn } from '../data/text'
 import type { Entry } from '../data/types'
-import { classOf, mainName, typeOf } from '../data/types'
+import { classOf, mainName, typeName } from '../data/types'
 import { Connections } from './Connections'
 import { useCanon, useImageUrl } from './context'
 import { EntryFacts } from './EntryFacts'
 import { Icon } from './Icon'
+import { TitleField, WritingLanguage } from './Writing'
 
 /** The selected entry, shown beside the timeline and the relations map. */
 export function Peek({ entry }: { entry: Entry }) {
-  const { store, world, go } = useCanon()
+  const { world, lang, go } = useCanon()
   const url = useImageUrl(entry.imageId)
+  const summaryLang = langFor(entry, lang, 'summary')
+  const { summary } = textIn(entry, summaryLang)
   return (
-    <aside className="peek" aria-label={mainName(entry)}>
-      <button className="close" aria-label="Clear the selection" onClick={() => go({ entryId: undefined })}>
+    <aside className="peek" aria-label={mainName(entry, lang)}>
+      <button className="close" aria-label={t('Clear the selection')} onClick={() => go({ entryId: undefined })}>
         <Icon name="close" size={16} />
       </button>
       {url && <img className="peek-image" src={url} alt="" />}
       <p className="type" data-class={classOf(world, entry)}>
         <i className="dot" />
-        {typeOf(world, entry)?.name}
+        {typeName(world, entry)}
       </p>
-      <input
-        className="peek-title"
-        aria-label="Main name"
-        value={entry.names.find((n) => n.kind === 'main')?.text ?? ''}
-        onChange={(e) => store.updateEntry(entry.id, { names: entry.names.map((n) => (n.kind === 'main' ? { ...n, text: e.target.value } : n)) })}
-      />
-      {entry.summary && <p className="summary">{entry.summary}</p>}
+      <TitleField of={entry} in="entries" className="peek-title" label={t('Main name')} />
+      {summary && <p className={`summary${summaryLang === lang ? '' : ' ghost'}`} lang={summaryLang}>{summary}</p>}
+      <WritingLanguage />
       <button className="text" onClick={() => go({ view: 'entries', entryId: entry.id })}>
-        Open the full entry
+        {t('Open the full entry')}
       </button>
       <div className="fields">
         <EntryFacts entry={entry} />

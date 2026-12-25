@@ -1,3 +1,5 @@
+import { appLang, t } from '../i18n'
+
 /**
  * Dates in the world's own calendars, written as precisely as they are known.
  * Every date maps to a range on one shared axis, so calendars can be compared.
@@ -163,13 +165,15 @@ function ordinal(n: number): string {
 
 const two = (n: number) => String(n).padStart(2, '0')
 
-/** "1577-03-14", or "14 Frostmonth 1577" in a calendar that names its months. */
+/** "1577-03-14", or "14 Frostmonth 1577" in a calendar that names its months. In Chinese, "1577年3月14日" and "1577年霜月14日". */
 function dayAndMonth(date: WorldDate, cal: Calendar): string | null {
   if (date.precision !== 'day' && date.precision !== 'month') return null
   const y = Math.abs(date.year)
   const month = date.month ?? 1
   const day = date.precision === 'day' ? (date.day ?? 1) : null
   const name = cal.monthNames?.[month - 1]
+  // A month with a Latin name reads oddly inside a Chinese date, so that one stays as it is.
+  if (appLang() === 'zh' && !/^\p{Script=Latin}/u.test(name ?? '')) return `${y}年${name || `${month}月`}${day === null ? '' : `${day}日`}`
   if (name) return `${day === null ? '' : `${day} `}${name} ${y}`
   return `${y}-${two(month)}${day === null ? '' : `-${two(day)}`}`
 }
@@ -178,8 +182,13 @@ export function formatDate(date: WorldDate, calendars: Calendar[]): string {
   const cal = pick(calendars, date.calendarId)
   const before = date.year < 0
   const y = Math.abs(date.year)
+  const century = before ? Math.ceil(y / 100) : Math.floor((y - 1) / 100) + 1
+  if (appLang() === 'zh') {
+    const text = date.precision === 'century' ? `${century}世纪` : date.precision === 'decade' ? `${y}年代` : (dayAndMonth(date, cal) ?? `${y}年`)
+    return `${date.approximate ? '约 ' : ''}${cal.abbr} ${before ? '前' : ''}${text}`
+  }
   let text: string
-  if (date.precision === 'century') text = `${ordinal(before ? Math.ceil(y / 100) : Math.floor((y - 1) / 100) + 1)} century`
+  if (date.precision === 'century') text = `${ordinal(century)} century`
   else if (date.precision === 'decade') text = `${y}s`
   else text = dayAndMonth(date, cal) ?? `${y}`
   return `${date.approximate ? 'c. ' : ''}${text} ${before ? 'before ' : ''}${cal.abbr}`
@@ -188,7 +197,7 @@ export function formatDate(date: WorldDate, calendars: Calendar[]): string {
 export function formatRange(start: WorldDate | undefined, end: WorldDate | undefined, calendars: Calendar[]): string {
   if (!start && !end) return ''
   if (!end) return formatDate(start!, calendars)
-  if (!start) return `until ${formatDate(end, calendars)}`
+  if (!start) return t('until {name}', { name: formatDate(end, calendars) })
   return `${formatDate(start, calendars)} – ${formatDate(end, calendars)}`
 }
 
@@ -330,6 +339,8 @@ export function parseDate(input: string, calendars: Calendar[]): WorldDate | nul
     const short = names === MONTHS ? `(?:${name}|${name.slice(0, 3)}\\.?)` : escape(name)
     const found = new RegExp(`^(?:(\\d{1,2})(?:st|nd|rd|th)? (?:of )?)?${short}(?: (\\d{1,2})(?:st|nd|rd|th)?(?=[ ,]))?,? (\\d{1,5})$`).exec(text)
     if (found) return full(+found[3], month, found[1] || found[2] ? +(found[1] ?? found[2]) : undefined)
+    const chinese = new RegExp(`^(\\d{1,5}) ?年 ?${escape(name)}(?: ?(\\d{1,2}) ?[日号]?)?$`).exec(text)
+    if (chinese) return full(+chinese[1], month, chinese[2] ? +chinese[2] : undefined)
   }
   m = /^(\d{1,5}) ?年?$/.exec(text)
   return m && +m[1] > 0 ? { ...base, precision: 'year', year: before ? -m[1] : +m[1] } : null

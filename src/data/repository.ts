@@ -1,3 +1,4 @@
+import type { AiService } from '../ai/service'
 import { migrate } from './migrate'
 import { sampleWorld } from './sample'
 import type { World } from './types'
@@ -22,6 +23,8 @@ export interface Repository {
   deleteWorld(id: string): Promise<void>
   /** Only where there is an account to leave. */
   signOut?(): Promise<void>
+  /** Only where there is a server, because a key kept in the browser could be read there. */
+  ai?: AiService
   getImage(id: string): Promise<Blob | undefined>
   putImage(id: string, image: Blob): Promise<void>
 }
