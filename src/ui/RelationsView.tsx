@@ -4,6 +4,7 @@ import { formatAxis } from '../data/dates'
 import { datedEvents, existsAt, holdsAt } from '../data/derive'
 import { isMutual, reads, relationType, type Side } from '../data/relationKinds'
 import type { ClassId } from '../data/taxonomy'
+import { LANGS, type Lang } from '../data/text'
 import { classOf, isNote, isParticular, mainName, typeName, type Entry, type Relation, type World } from '../data/types'
 import { useCanon, useImageUrl, usePreference } from './context'
 import { MapMenu, RelationPicker, type MenuItem } from './MapEditing'
@@ -11,6 +12,7 @@ import { boundsBetween, boxPath, boxSelect, insideOf, layOut, RADIUS, regionPath
 import { Peek } from './Peek'
 import { RelationTypes } from './RelationTypes'
 import { TypeFilter, useHiddenTypes } from './TypeFilter'
+import { WritingLanguage } from './Writing'
 
 const MAP_CLASSES: ClassId[] = ['character', 'group', 'artifact']
 const DIAMOND = RADIUS * 1.25
@@ -76,21 +78,24 @@ export function RelationsView() {
   const [menu, setMenu] = useState<{ at: Point; label: string; items: MenuItem[] } | null>(null)
 
   // Places and ideas stay off the map, and so do things that are not one of a kind.
-  const { nodes, links, memberships } = useMemo(() => {
+  const { nodes, roomy, links, memberships } = useMemo(() => {
     const onMap = (e: Entry | undefined) => !!e && MAP_CLASSES.includes(classOf(world, e)!) && isParticular(world, e) && !hidden.includes(e.typeId)
     const shown = world.relations.filter((r) => onMap(store.get(r.from)) && onMap(store.get(r.to)))
     const inside = shown.filter((r) => isInside(world, r))
     const alone = unlinked ? world.entries.filter(onMap).map((e) => e.id) : []
+    const halfOf = (e: Entry, l: Lang) => (classOf(world, e) === 'group' ? textWidth(mainName(e, l)) / 2 + 4 : RADIUS)
     const nodes = [...new Set([...shown.flatMap((r) => [r.from, r.to]), ...alone])].sort().map((id): MapNode => {
       const entry = store.get(id)!
       const classId = classOf(world, entry)
-      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: classId === 'group' ? textWidth(mainName(entry, lang)) / 2 + 4 : RADIUS }
+      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: halfOf(entry, lang) }
     })
-    return { nodes, links: shown.filter((r) => !inside.includes(r)), memberships: inside.map((r) => ({ member: r.from, group: r.to })) }
-  }, [world, store, hidden, unlinked])
-  const shapeKey = JSON.stringify([nodes, links.map((r) => [r.from, r.to]), memberships])
+    // Room for a group's name in every language, so that nothing moves when the language changes.
+    const roomy = nodes.map((n) => ({ ...n, half: Math.max(...LANGS.map((l) => halfOf(store.get(n.id)!, l))) }))
+    return { nodes, roomy, links: shown.filter((r) => !inside.includes(r)), memberships: inside.map((r) => ({ member: r.from, group: r.to })) }
+  }, [world, store, hidden, unlinked, lang])
+  const shapeKey = JSON.stringify([roomy, links.map((r) => [r.from, r.to]), memberships])
   // Only a change to who is related to whom, or a drag, needs a new layout.
-  const points = useMemo(() => layOut(nodes, links, memberships, world.positions), [shapeKey, world.positions])
+  const points = useMemo(() => layOut(roomy, links, memberships, world.positions), [shapeKey, world.positions])
   const at = (id: string): Point => {
     const p = points.get(id)!
     return moving?.ids.includes(id) ? { x: p.x + moving.by.x, y: p.y + moving.by.y } : p
@@ -148,7 +153,7 @@ export function RelationsView() {
     const all = [...points.values()]
     if (!all.length) return { left: -450, top: -300, unit: 1 }
     // The edge of a region reaches past the name and members inside it.
-    const xs = nodes.flatMap(({ id, half }) => [points.get(id)!.x - half - 30, points.get(id)!.x + half + 30])
+    const xs = roomy.flatMap(({ id, half }) => [points.get(id)!.x - half - 30, points.get(id)!.x + half + 30])
     const ys = all.map((p) => p.y)
     const width = Math.max(...xs) - Math.min(...xs) + 90
     const height = Math.max(...ys) - Math.min(...ys) + 160
@@ -385,6 +390,7 @@ export function RelationsView() {
               {t('Arrange')}
             </button>
           )}
+          <WritingLanguage />
         </header>
         <div className="map-area">
         <svg ref={svg} className="map" data-linking={!!linking || undefined} viewBox={`${cam.left} ${cam.top} ${size.width * unit} ${size.height * unit}`} {...pointer} role="group" aria-label={t('Map of relations')}>

@@ -10,6 +10,7 @@ import { ReadTimeline } from './ReadTimeline'
 import { TypeFilter, useHiddenTypes } from './TypeFilter'
 import { useCanon, usePreference } from './context'
 import { Peek } from './Peek'
+import { WritingLanguage } from './Writing'
 
 /** What both ways of looking at time need to know. */
 export interface TimelineProps {
@@ -38,7 +39,7 @@ export function TimelineView() {
     return world.entries
       .filter((e) => order.has(e.typeId) && !hidden.includes(e.typeId) && (e.start || e.end || events.some((x) => x.event.involved?.includes(e.id))))
       .sort((a, b) => order.get(a.typeId)! - order.get(b.typeId)! || mainName(a, lang).localeCompare(mainName(b, lang), lang))
-  }, [world, events, hidden])
+  }, [world, events, hidden, lang])
 
   const all = useMemo<Span>(() => {
     const points = [...events.flatMap((e) => [e.range.from, e.range.to]), ...lives.flatMap((e) => Object.values(entrySpan(e, world)))].filter((x) => x !== null)
@@ -75,7 +76,7 @@ export function TimelineView() {
       for (const id of scene.eventIds) map.set(id, [...(map.get(id) ?? []), { id: scene.id, number, title: titleOf(scene, lang) }])
     }
     return map
-  }, [world])
+  }, [world, lang])
   const shared: TimelineProps = {
     events,
     focus,
@@ -127,6 +128,7 @@ export function TimelineView() {
             </>
           )}
           <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{t('Calendars')}</button>
+          <WritingLanguage />
         </header>
         {settings && <Calendars shownIn={calendarId} onShowIn={setCalendarId} />}
         {reading ? (

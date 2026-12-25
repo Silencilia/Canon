@@ -45,7 +45,7 @@ Events stand apart. They have a time and join the entries that take part. Relati
 
 ## Two languages
 
-- Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch above each page chooses which one is shown, and it stays the same from page to page.
+- Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch at the top of each page, the timeline and the relations map included, chooses which one is shown, and it stays the same from page to page.
 - Whatever is blank in one language shows the other language's words in grey, as a hint.
 - Other names belong to no language. All of them are always shown, and all of them link.
 - **Translate** fills what is blank from the other language, using your own AI provider. It is given every name of the entries the text mentions, and links always use one of an entry's own names if it has any in that language. It can be undone in one step. The provider is held to a fixed form with one text for each paragraph, and long texts go in several requests at once. The model and its thinking level are chosen beside the button or in **Settings**. The levels are the provider's own, and are remembered for each model on each device. Every answer is then checked: a paragraph with a missing text, a lost link or a broken tag is asked for again, and nothing is written until all of them are sound.

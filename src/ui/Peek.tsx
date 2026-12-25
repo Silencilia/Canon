@@ -6,7 +6,7 @@ import { Connections } from './Connections'
 import { useCanon, useImageUrl } from './context'
 import { EntryFacts } from './EntryFacts'
 import { Icon } from './Icon'
-import { TitleField, WritingLanguage } from './Writing'
+import { TitleField } from './Writing'
 
 /** The selected entry, shown beside the timeline and the relations map. */
 export function Peek({ entry }: { entry: Entry }) {
@@ -26,7 +26,6 @@ export function Peek({ entry }: { entry: Entry }) {
       </p>
       <TitleField of={entry} in="entries" className="peek-title" label={t('Main name')} />
       {summary && <p className={`summary${summaryLang === lang ? '' : ' ghost'}`} lang={summaryLang}>{summary}</p>}
-      <WritingLanguage />
       <button className="text" onClick={() => go({ view: 'entries', entryId: entry.id })}>
         {t('Open the full entry')}
       </button>
