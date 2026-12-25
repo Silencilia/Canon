@@ -49,7 +49,7 @@ export class CodexStore {
   private imageUrls = new Map<string, Promise<string | null>>()
   index: IndexedName[] = []
   saveError: string | null = null
-  /** Set by a deletion, until anything else changes. */
+  /** Set by a deletion, or by making an entry while writing, until anything else changes. */
   undo: { label: string; before: World } | null = null
   /** Goes up when the whole world is swapped, so that open editors reload their text. */
   generation = 0
@@ -94,6 +94,12 @@ export class CodexStore {
   undoLast() {
     const undo = this.undo
     if (undo) this.replace(undo.before)
+  }
+
+  /** Lets the user take back everything since `before`, for a change made in several steps. */
+  offerUndo(label: string, before: World) {
+    this.undo = { label, before }
+    this.redraw()
   }
 
   replace(world: World, undoLabel?: string) {

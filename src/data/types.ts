@@ -2,7 +2,7 @@ import { known, t } from '../i18n'
 import type { Calendar, WorldDate } from './dates'
 import type { RelationFamily, RelationType } from './relationKinds'
 import { NOTE, type ClassId, type EntryTypeDef } from './taxonomy'
-import { LANGS, langOf, shown, textIn, type Lang, type Written } from './text'
+import { isBlank, LANGS, langOf, shown, textIn, type Lang, type Written } from './text'
 
 export type AliasKind = 'alias' | 'former' | 'assumed'
 
@@ -119,6 +119,9 @@ export const typeName = (world: World, entry: Entry): string => known(typeOf(wor
 export const classOf = (world: World, entry: Entry): ClassId | undefined => typeOf(world, entry)?.classId
 
 export const isNote = (entry: Entry) => entry.typeId === NOTE
+
+/** Has a name but no summary or text in any language, like something made in passing while writing about something else. */
+export const isUnwritten = (entry: Entry) => LANGS.every((lang) => isBlank(textIn(entry, lang).summary) && isBlank(textIn(entry, lang).body))
 
 /** Whether an entry stands for one particular thing. Only an artifact can be generic, like "iron sword". */
 export const isParticular = (world: World, entry: Entry) => classOf(world, entry) !== 'artifact' || !!entry.unique

@@ -171,6 +171,8 @@ textarea.summary:lang(zh) { font-style: normal; }
 .prose blockquote { margin: 0; padding-left: 16px; border-left: 1px solid var(--line-strong); color: var(--quiet); }
 .entry-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
 .entry-link:hover { text-decoration-color: var(--accent); }
+.entry-link.unwritten { text-decoration-style: dashed; text-decoration-color: color-mix(in srgb, var(--accent) 75%, transparent); }
+.unwritten-mark { display: inline-block; width: 6px; height: 6px; margin-left: 7px; border: 1px dashed var(--quiet); border-radius: 50%; vertical-align: middle; }
 .entry-link.missing { color: var(--bad); text-decoration: line-through; cursor: default; }
 .unlinked { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--quiet); border-top: 1px solid var(--line); padding-top: 10px; }
 .unlinked button { flex: none; }
@@ -231,6 +233,12 @@ textarea.summary:lang(zh) { font-style: normal; }
 .option-name em { font-style: normal; font-weight: 400; color: var(--quiet); margin-left: 8px; }
 .option-type { font-size: 12px; color: var(--quiet); }
 .option-summary { grid-column: 1 / -1; font-size: 12.5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option-group { font-size: 12px; color: var(--quiet); padding: 6px 10px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option + .option-group { border-top: 1px solid var(--line); margin-top: 4px; }
+.option-class { display: flex; align-items: center; gap: 9px; }
+.option-class span { display: inline-block; }
+.option-class span::first-letter { text-transform: uppercase; }
+.dropdown hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .hint { font-size: 12px; color: var(--quiet); padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 kbd { font: inherit; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; }
 .preview { display: flex; gap: 12px; padding: 11px 13px; pointer-events: none; }

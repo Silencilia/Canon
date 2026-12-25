@@ -12,7 +12,7 @@ import { EntryTimeline } from './EntryTimeline'
 import { EntryImage } from './EntryImage'
 import { EntryTree } from './EntryTree'
 import { Icon } from './Icon'
-import { Name } from './Name'
+import { Name, UnwrittenMark } from './Name'
 import { BodyField, languageName, SummaryField, TitleField, WritingBar } from './Writing'
 
 export function EntriesView() {
@@ -42,7 +42,7 @@ export function EventsView() {
   const row = (e: Entry) => (
     <button key={e.id} className="item event-row" aria-current={e.id === event?.id || undefined} onClick={() => go({ entryId: e.id })}>
       <small>{formatRange(e.start, e.end, world.calendars) || t('No date')}</small>
-      <span><Name of={e} /></span>
+      <span><Name of={e} /><UnwrittenMark entry={e} /></span>
     </button>
   )
   return (
@@ -77,7 +77,7 @@ function Note({ entry }: { entry: Entry }) {
     <article className="note">
       <WritingBar target={{ key: 'entries', id: entry.id }} />
       <h1 className="title"><Name of={entry} /></h1>
-      <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write anything. Type a stored name, such as Ona or 欧娜, and press Tab to link it. Type @ to search every entry.')} />
+      <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write anything. Type a stored name, such as Ona or 欧娜, and press Tab to link it. Type @ to search every entry, or to create one.')} />
     </article>
   )
 }
@@ -125,7 +125,7 @@ function EntryPage({ entry }: { entry: Entry }) {
         <TitleField of={entry} in="entries" className="title" label={t('Main name')} />
         <OtherNames entry={entry} />
         <SummaryField of={entry} in="entries" className="summary" label={t('Summary')} />
-        <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write about this entry. Stored names link as you type.')} />
+        <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write about this entry. Stored names link as you type. For a new one, type @ and its name, or select the words and right-click.')} />
         <EntryTimeline entry={entry} />
         <button
           className="text danger"

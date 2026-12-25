@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 import { textIn, type Lang } from '../data/text'
 import type { CodexStore } from '../data/store'
+import { isUnwritten } from '../data/types'
 
 /**
  * A link to an entry. It stores the entry's id, so renaming never breaks it.
@@ -44,7 +45,8 @@ export const EntryLink = Node.create<{ store: CodexStore; lang: Lang }>({
       const draw = () => {
         const text = linkText(options, node.attrs)
         if (dom.textContent !== text) dom.textContent = text
-        dom.className = store.get(node.attrs.id) ? 'entry-link' : 'entry-link missing'
+        const entry = store.get(node.attrs.id)
+        dom.className = !entry ? 'entry-link missing' : isUnwritten(entry) ? 'entry-link unwritten' : 'entry-link'
       }
       draw()
       return { dom, destroy: store.subscribe(draw), ignoreMutation: () => true }

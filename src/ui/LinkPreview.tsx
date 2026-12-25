@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { useEffect, useState } from 'react'
 import { formatRange } from '../data/dates'
 import { shown } from '../data/text'
-import { mainName, typeName } from '../data/types'
+import { isUnwritten, mainName, typeName } from '../data/types'
 import { useCanon, useImageUrl } from './context'
 
 const WIDTH = 290
@@ -52,7 +52,7 @@ export function LinkPreview() {
       <div>
         <strong>{mainName(entry, lang)}</strong>
         <small>{[typeName(world, entry), when].filter(Boolean).join(t(', '))}</small>
-        <p>{shown(entry, lang, 'summary') || t('No summary yet.')}</p>
+        <p>{shown(entry, lang, 'summary') || (isUnwritten(entry) ? t('Nothing written yet.') : t('No summary yet.'))}</p>
       </div>
     </div>
   )
