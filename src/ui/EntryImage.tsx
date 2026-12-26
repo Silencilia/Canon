@@ -1,13 +1,11 @@
 import { t } from '../i18n'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { addArt, artOf, moveArt, nameArt, primaryArt, removeArt, replaceArt, withArt } from '../data/art'
 import { prepareImage } from '../data/image'
 import { mainName, type ArtVersion, type Entry } from '../data/types'
 import { useCanon, useImageUrl } from './context'
 import { Icon } from './Icon'
-
-/** What a dragged version is carried as, which tells it apart from a file. */
-const DRAGGED = 'application/x-canon-art'
+import { useReorder } from './useReorder'
 
 const versionName = (version: ArtVersion, i: number) => version.name.trim() || t('Version {n}', { n: i + 1 })
 
@@ -161,27 +159,7 @@ interface VersionsProps {
 /** A small picture of every version with its name. Dragging one changes the order. */
 function Versions({ entry, versions, primary, current, onOpen, onAdd }: VersionsProps) {
   const { store } = useCanon()
-  const [target, setTarget] = useState<string | null>(null)
-  const drag = (id: string) => ({
-    draggable: true,
-    onDragStart: (e: DragEvent) => {
-      e.dataTransfer.setData(DRAGGED, id)
-      e.dataTransfer.effectAllowed = 'move'
-    },
-    onDragOver: (e: DragEvent) => {
-      if (!e.dataTransfer.types.includes(DRAGGED)) return
-      e.preventDefault()
-      setTarget(id)
-    },
-    onDragLeave: () => setTarget(null),
-    onDrop: (e: DragEvent) => {
-      const moved = e.dataTransfer.getData(DRAGGED)
-      if (!moved) return
-      e.preventDefault()
-      setTarget(null)
-      if (moved !== id) store.updateEntry(entry.id, moveArt(entry, moved, id))
-    },
-  })
+  const { target, drag } = useReorder('application/x-canon-art', (id, to) => store.updateEntry(entry.id, moveArt(entry, id, to)))
   return (
     <div className="versions" role="group" aria-label={t('Versions of the concept art')}>
       {versions.map((v, i) => (

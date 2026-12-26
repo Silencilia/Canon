@@ -39,7 +39,8 @@ describe('the sample world', () => {
   })
   it('uses every field', () => {
     const used = <T extends object>(items: T[]) => new Set(items.flatMap((x) => Object.keys(x)))
-    expect(used(entries)).toEqual(new Set(['id', 'typeId', 'texts', 'aliases', 'folderId', 'order', 'unique', 'start', 'end', 'involved']))
+    expect(used(entries)).toEqual(new Set(['id', 'typeId', 'texts', 'aliases', 'forms', 'folderId', 'order', 'unique', 'start', 'end', 'involved']))
+    expect(used(entries.flatMap((e) => e.forms ?? []))).toEqual(new Set(['id', 'sex', 'age', 'height', 'weight', 'texts']))
     expect(used(relations)).toEqual(new Set(['id', 'from', 'to', 'typeId', 'start', 'end', 'secret']))
     expect(used(scenes)).toEqual(new Set(['id', 'chapterId', 'texts', 'status', 'povId', 'placeId', 'eventIds', 'date']))
     expect(used(calendars)).toEqual(new Set(['id', 'name', 'abbr', 'aliases', 'anchor', 'yearLength', 'months', 'monthDays', 'monthNames', 'note']))
@@ -79,6 +80,7 @@ describe('the sample world', () => {
       const text = item.texts[lang]
       if (text) for (const words of [text.title, text.summary, plainText(text.body)]) if (words) expect(langOf(words)).toBe(lang)
     }
+    for (const form of entries.flatMap((e) => e.forms ?? [])) for (const lang of LANGS) for (const words of Object.values(form.texts[lang] ?? {})) expect(langOf(words)).toBe(lang)
     expect(Object.keys(WORDS).sort()).toEqual(items.map((x) => x.id).sort())
   })
 })

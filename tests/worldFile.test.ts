@@ -116,6 +116,13 @@ describe('a file that is not quite right', () => {
     expect(store.world.types.length).toBeGreaterThan(5)
     expect(store.get('a')).toEqual({ id: 'a', typeId: 'human', texts: { en: { title: 'a', summary: '', body: null } }, aliases: [] })
   })
+  it('keeps the parts of a form that make sense', async () => {
+    const { store } = await open()
+    const forms = [{ age: 12, sex: 'maybe', height: '140', weight: 35, texts: { en: { title: 'Childhood', apparel: '', hat: 'red' }, fr: { title: 'Enfance' } } }, 'x']
+    await importWorld(store, fileOf({ version: 4, entries: [entry('a', { forms }), entry('b', { forms: [] })] }))
+    expect(store.get('a')!.forms).toEqual([{ id: expect.any(String), age: '12', weight: 35, texts: { en: { title: 'Childhood' } } }])
+    expect(store.get('b')).not.toHaveProperty('forms')
+  })
   it('drops what leads nowhere, and counts it', async () => {
     const { store } = await open()
     const date = { calendarId: 'gone', year: 3, precision: 'year' }

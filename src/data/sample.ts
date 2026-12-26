@@ -3,7 +3,7 @@ import { linkAttrs } from '../editor/entryLink'
 import { buildIndex, findNames } from '../linking/match'
 import type { Calendar, WorldDate } from './dates'
 import { defaultFamilies, defaultRelationTypes } from './relationKinds'
-import { WORDS } from './sampleText'
+import { FORMS, WORDS } from './sampleText'
 import { defaultTypes, NOTE } from './taxonomy'
 import { LANGS, langOf, newTexts, textIn, type Lang, type Texts } from './text'
 import type { AliasKind, Chapter, Entry, Moment, Relation, Scene, Storyline, World } from './types'
@@ -104,7 +104,7 @@ export function sampleWorld(): World {
     entry('emil', 'human', ['Emil', 'Doctor Rask', '埃米尔'], { start: ice(262), end: thaw(19, day(8, 12)), folderId: 'warden-people' }),
     entry('ilka', 'human', ['Ilka', '伊尔卡', ['The Notary', 'assumed'], ['公证人', 'assumed']], { start: ice(290) }),
     entry('sabine', 'human', ['Sabine', '萨宾'], { start: crown(271, about) }),
-    entry('casimir', 'returned', ['Casimir', '卡西米尔'], { start: crown(288) }),
+    entry('casimir', 'returned', ['Casimir', '卡西米尔'], { start: crown(288), forms: FORMS.casimir }),
     entry('dorrit', 'returned', ['Dorrit', '多丽特'], { start: crown(274) }),
     entry('hush', 'deity', ['Hush']),
     entry('bracken', 'monster', ['The king’s hound', '国王的猎犬'], { start: crown(306, about) }),

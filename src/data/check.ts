@@ -1,11 +1,12 @@
 import type { JSONContent } from '@tiptap/core'
 import { t } from '../i18n'
 import { artOf, withArt } from './art'
+import { SEXES, withForms, withWord, WORD_FIELDS } from './forms'
 import type { Calendar, Precision, WorldDate } from './dates'
 import { blankWorld } from './sample'
 import { CLASS_IDS, defaultTypes, NOTE, type ClassId } from './taxonomy'
 import { LANGS, type Texts } from './text'
-import type { Alias, ArtVersion, Entry, Folder, Moment, SceneStatus, World } from './types'
+import type { Alias, ArtVersion, Entry, Folder, Form, Moment, SceneStatus, World } from './types'
 
 /**
  * Makes sure that a file someone chose is a whole world before it is saved. It may have
@@ -152,6 +153,33 @@ export function checked(file: World): { world: World; dropped: number } {
     })
     return withArt(artOf({ imageId, art: versions }), imageId)
   }
+  const forms = (value: unknown): Pick<Entry, 'forms'> => {
+    const seen = new Set<string>()
+    const found = (Array.isArray(value) ? value : []).flatMap((f: unknown): Form[] => {
+      if (!isObject(f)) return []
+      // A form without an id of its own is still worth keeping, because nothing refers to it.
+      const id = typeof f.id === 'string' && f.id && !seen.has(f.id) ? f.id : crypto.randomUUID()
+      seen.add(id)
+      const sex = SEXES.find((s) => s === f.sex)
+      const age = typeof f.age === 'number' ? String(f.age) : f.age
+      const form: Form = {
+        id,
+        ...(sex && { sex }),
+        ...(typeof age === 'string' && age && { age }),
+        ...(isNumber(f.height) && f.height >= 0 && { height: f.height }),
+        ...(isNumber(f.weight) && f.weight >= 0 && { weight: f.weight }),
+        texts: {},
+      }
+      const written = isObject(f.texts) ? f.texts : {}
+      return [
+        LANGS.reduce((all, lang) => {
+          const words = isObject(written[lang]) ? written[lang] : {}
+          return (['title', ...WORD_FIELDS] as const).reduce((next, field) => withWord(next, lang, field, typeof words[field] === 'string' ? words[field] : ''), all)
+        }, form),
+      ]
+    })
+    return found.length ? withForms(found) : {}
+  }
   const entries = list('entries', (e, id, where): Entry => {
     const typeId = e.typeId === NOTE ? NOTE : (type(e.typeId) ?? types.find((x) => x.classId === 'idea')!.id)
     const event = types.find((x) => x.id === typeId)?.classId === 'event'
@@ -164,6 +192,7 @@ export function checked(file: World): { world: World; dropped: number } {
       aliases: (Array.isArray(e.aliases) ? e.aliases : []).flatMap((a: unknown): Alias[] => (isObject(a) && typeof a.text === 'string' ? [{ text: a.text, kind: a.kind === 'former' || a.kind === 'assumed' ? a.kind : 'alias' }] : [])),
       ...art(e),
       ...(typeof e.avatarId === 'string' && e.avatarId && { avatarId: e.avatarId }),
+      ...forms(e.forms),
       ...(folderId && { folderId }),
       ...(isNumber(e.order) && { order: e.order }),
       ...(e.unique === true && { unique: true }),

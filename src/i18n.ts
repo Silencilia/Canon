@@ -28,9 +28,9 @@ export function setAppLang(lang: Lang) {
   localStorage.setItem(KEY, lang)
 }
 
-/** The words for the app's language, with each {name} filled in. */
-export function t(words: string, values: Record<string, string | number> = {}): string {
-  const text = current === 'zh' ? (ZH[words] ?? words) : words
+/** The words for the app's language, or for another one, with each {name} filled in. */
+export function t(words: string, values: Record<string, string | number> = {}, lang = current): string {
+  const text = lang === 'zh' ? (ZH[words] ?? words) : words
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => String(values[name] ?? whole))
 }
 

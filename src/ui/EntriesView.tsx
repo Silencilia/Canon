@@ -12,6 +12,7 @@ import { EntryFacts } from './EntryFacts'
 import { EntryTimeline } from './EntryTimeline'
 import { EntryImage } from './EntryImage'
 import { EntryTree } from './EntryTree'
+import { Feature } from './Feature'
 import { Icon } from './Icon'
 import { Name, UnwrittenMark } from './Name'
 import { BodyField, languageName, SummaryField, TitleField, WritingBar } from './Writing'
@@ -129,6 +130,7 @@ function EntryPage({ entry }: { entry: Entry }) {
         </div>
         <OtherNames entry={entry} />
         <SummaryField of={entry} in="entries" className="summary" label={t('Summary')} />
+        {classId === 'character' && <Feature entry={entry} />}
         <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write about this entry. Stored names link as you type. For a new one, type @ and its name, or select the words and right-click.')} />
         <EntryTimeline entry={entry} />
         <button

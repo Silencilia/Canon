@@ -181,6 +181,25 @@ describe('the database', () => {
     expect(artOf(mara).map((v) => v.imageId)).toEqual(['new', 'young', 'old'])
   })
 
+  it('lets in a copy from before forms, which can’t clear them', async () => {
+    const world = sampleWorld()
+    const repository = cloudRepository(client(ANN), ANN)
+    await repository.save(world)
+    const { rpc } = client(ANN)
+    const { data } = await rpc('load_world', { p_id: world.id, p_format: 6 })
+    const { forms, ...row } = (data as { entries: Record<string, unknown>[] }).entries.find((e) => e.id === 'casimir')!
+    expect(forms).toHaveLength(2)
+    const args = { p_id: world.id, p_name: 'x', p_positions: {}, p_revision: (data as { revision: number }).revision, p_format: 6 }
+    expect((await rpc('save_world', { ...args, p_changes: { entries: { upsert: [{ ...row, is_unique: true }], delete: [] } } })).error).toBeNull()
+    const casimir = (await repository.load(world.id)).entries.find((e) => e.id === 'casimir')!
+    expect(casimir).toMatchObject({ unique: true, forms })
+    // This version can.
+    const store = new CodexStore(repository, await repository.load(world.id))
+    store.updateEntry('casimir', { forms: undefined })
+    await store.flush()
+    expect((await repository.load(world.id)).entries.find((e) => e.id === 'casimir')).not.toHaveProperty('forms')
+  })
+
   it('lets in a copy from before avatars, which can’t clear one', async () => {
     const world = lanternCoast()
     const store = new CodexStore(cloudRepository(client(ANN), ANN), world)

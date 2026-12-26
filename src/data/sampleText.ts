@@ -1,4 +1,5 @@
 import type { Lang } from './text'
+import type { Form } from './types'
 
 /**
  * The words of the sample world. In a body, a blank line starts a new block, `# ` is a
@@ -9,6 +10,52 @@ export interface Words {
   title: string
   summary?: string
   body?: string
+}
+
+/** What the forms of a character say, under the character's id. */
+export const FORMS: Record<string, Form[]> = {
+  casimir: [
+    {
+      id: 'casimir-spare',
+      sex: 'male',
+      age: '24',
+      height: 181,
+      weight: 70,
+      texts: {
+        en: {
+          title: 'The spare prince',
+          personality: 'Courteous, a little idle, happiest when nobody is looking at him.',
+          mainWeapon: 'A slim court sword with a silver guard, worn because it is expected.',
+          apparel: 'A long midnight-blue coat with room inside for a bird, over evening clothes.',
+          accessory: 'A plain signet ring, one size too large.',
+          other: 'Counts stairs under his breath when he forgets himself.',
+        },
+        zh: {
+          title: '多余的王子',
+          personality: '彬彬有礼，有点懒散，没人看着他的时候最自在。',
+          mainWeapon: '一把细长的宫廷佩剑，银护手，佩着只因为该佩。',
+          apparel: '午夜蓝长外套，里面藏得下一只鸟，内穿晚装。',
+          accessory: '一枚朴素的印戒，大了一号。',
+          other: '一不留神就会小声数台阶。',
+        },
+      },
+    },
+    {
+      id: 'casimir-king',
+      sex: 'male',
+      age: '24',
+      height: 181,
+      weight: 58,
+      texts: {
+        en: {
+          title: 'The thawed king',
+          personality: 'Very frightened, and so quiet about it that people take it for authority.',
+          apparel: 'A borrowed Warden’s jumper and a grey blanket. The blue coat is still drying.',
+          accessory: 'A jackdaw on his shoulder.',
+        },
+      },
+    },
+  ],
 }
 
 /** What has no Chinese here shows its English as a hint, and is there to try Translate on. */
