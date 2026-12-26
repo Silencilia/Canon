@@ -24,6 +24,9 @@ export const FORMS: Record<string, Form[]> = {
       texts: {
         en: {
           title: 'The spare prince',
+          eyes: 'Grey-green',
+          hair: 'Dark brown',
+          skin: 'Fair, with a summer tan',
           personality: 'Courteous, a little idle, happiest when nobody is looking at him.',
           mainWeapon: 'A slim court sword with a silver guard, worn because it is expected.',
           apparel: 'A long midnight-blue coat with room inside for a bird, over evening clothes.',
@@ -32,6 +35,9 @@ export const FORMS: Record<string, Form[]> = {
         },
         zh: {
           title: '多余的王子',
+          eyes: '灰绿',
+          hair: '深棕',
+          skin: '白皙，带着夏天晒过的颜色',
           personality: '彬彬有礼，有点懒散，没人看着他的时候最自在。',
           mainWeapon: '一把细长的宫廷佩剑，银护手，佩着只因为该佩。',
           apparel: '午夜蓝长外套，里面藏得下一只鸟，内穿晚装。',
@@ -49,6 +55,9 @@ export const FORMS: Record<string, Form[]> = {
       texts: {
         en: {
           title: 'The thawed king',
+          eyes: 'Grey-green',
+          hair: 'Dark brown',
+          skin: 'Very pale from the ice',
           personality: 'Very frightened, and so quiet about it that people take it for authority.',
           apparel: 'A borrowed Warden’s jumper and a grey blanket. The blue coat is still drying.',
           accessory: 'A jackdaw on his shoulder.',

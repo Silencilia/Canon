@@ -175,16 +175,20 @@ textarea.summary:lang(zh) { font-style: normal; }
 .forms button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
 .forms button.over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .forms .text { margin-left: 4px; }
-.form-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin: 10px 0 12px; }
-.form-fields label { display: grid; align-content: start; gap: 2px; color: var(--quiet); font-size: 12.5px; }
+.form-fields { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 12px; margin: 10px 0 12px; }
+.form-fields label { grid-column: span 3; display: grid; align-content: start; gap: 2px; color: var(--quiet); font-size: 12.5px; }
 .form-fields :is(input, select, textarea) { width: 100%; border-color: var(--line); color: var(--text); font-size: 13.5px; }
 .form-fields select { height: 28px; }
 .form-fields textarea { display: block; resize: none; field-sizing: content; }
 .form-fields .form-title { grid-column: 1 / -1; font: 300 20px/1.35 var(--book); }
 .form-fields :is(.personality, .other) { grid-column: 1 / -1; }
-.form-fields :is(.mainWeapon, .secondWeapon, .apparel, .accessory) { grid-column: span 2; }
+.form-fields :is(.eyes, .hair, .skin) { grid-column: span 4; }
+.form-fields :is(.mainWeapon, .secondWeapon, .apparel, .accessory) { grid-column: span 6; }
 .form-fields input[type='number'] { appearance: textfield; }
-@media (max-width: 560px) { .form-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .form-fields label { grid-column: span 6; }
+  .form-fields :is(.mainWeapon, .secondWeapon, .apparel, .accessory) { grid-column: 1 / -1; }
+}
 
 /* The bar above a text. Its height moves the placeholder and the hint in the other language down with the text. */
 .writing, .writing-stack { --format-bar: 46px; }
