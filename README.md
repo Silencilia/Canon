@@ -54,7 +54,7 @@ Events stand apart. They have a time and join the entries that take part. Relati
 
 An entry can have two pictures, and each is set on its own:
 
-- **Concept art** is shown wide, 16:9, beside the entry's text. Clicking it shows the whole picture. Pasting a picture on the page sets it.
+- **Concept art** is shown wide, 16:9, beside the entry's text. It can have several versions, such as one for each age or part of the plot, and each has a name. The primary version is the large one, and the others stand below it. Clicking any of them shows it whole, where the arrows lead through all versions and each can be named, made primary, replaced or deleted. Dragging the small pictures changes their order. Pasting or dropping a picture on the page adds a version.
 - **The avatar** is square, and shown in a circle before the entry's name, in lists, on the timeline and on the relations map. When one is chosen, dragging and zooming decide which part of it to keep.
 
 ## Two languages
@@ -94,6 +94,7 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/taxonomy.ts` holds the classes and what each can do, and `types.ts` everything a world contains.
 - `src/data/derive.ts` works out what the systems tell each other. None of that is stored.
 - `src/data/dates.ts` reads, compares and converts dates between the world's own calendars.
+- `src/data/art.ts` reads and changes the versions of an entry's concept art.
 - `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.

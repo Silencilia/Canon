@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { primaryArt } from '../data/art'
 import { langFor, textIn } from '../data/text'
 import type { Entry } from '../data/types'
 import { classOf, mainName, typeName } from '../data/types'
@@ -12,7 +13,7 @@ import { TitleField } from './Writing'
 /** The selected entry, shown beside the timeline and the relations map. */
 export function Peek({ entry }: { entry: Entry }) {
   const { world, lang, go } = useCanon()
-  const url = useImageUrl(entry.imageId)
+  const url = useImageUrl(primaryArt(entry))
   const summaryLang = langFor(entry, lang, 'summary')
   const { summary } = textIn(entry, summaryLang)
   return (

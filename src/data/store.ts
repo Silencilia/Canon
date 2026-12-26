@@ -111,12 +111,12 @@ export class CodexStore {
     this.change((w) => ({ ...w, [key]: [...w[key], item] }))
   }
 
-  patch<K extends ListKey>(key: K, id: string, patch: Patch<Item<K>>) {
-    this.change((w) => ({ ...w, [key]: w[key].map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
+  patch<K extends ListKey>(key: K, id: string, patch: Patch<Item<K>>, undoLabel?: string) {
+    this.change((w) => ({ ...w, [key]: w[key].map((x) => (x.id === id ? { ...x, ...patch } : x)) }), undoLabel)
   }
 
-  updateEntry(id: string, patch: Patch<Entry>) {
-    this.patch('entries', id, patch)
+  updateEntry(id: string, patch: Patch<Entry>, undoLabel?: string) {
+    this.patch('entries', id, patch, undoLabel)
   }
 
   /** Changes what is written about something in one language, and leaves every other language alone. */
