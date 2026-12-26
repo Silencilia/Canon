@@ -8,17 +8,17 @@ const form: Form = {
   age: 'about 300',
   height: 181.5,
   weight: 0,
-  texts: { en: { title: 'In exile', personality: 'Patient.\nRarely speaks.', apparel: 'Grey cloak', other: 'Left-handed' }, zh: { title: '流放', apparel: '灰斗篷' } },
+  texts: { en: { title: 'In exile', eyes: 'Amber', skin: 'Pale', personality: 'Patient.\nRarely speaks.', apparel: 'Grey cloak', other: 'Left-handed' }, zh: { title: '流放', apparel: '灰斗篷' } },
 }
 const entry: Entry = { id: 'e', typeId: 'human', aliases: [], texts: { en: { title: 'Mara', summary: '', body: null }, zh: { title: '玛拉', summary: '', body: null } } }
 
 describe('forms of a character', () => {
   it('are copied as paragraphs, without what is blank', () => {
-    expect(formText(entry, form, 'en')).toBe('Mara (In exile)\n\nSex: None\nAge: about 300\nHeight: 181.5 cm\nWeight: 0 kg\n\nPersonality: Patient.\nRarely speaks.\n\nApparel: Grey cloak\n\nOther features: Left-handed')
+    expect(formText(entry, form, 'en')).toBe('Mara (In exile)\n\nSex: None\nAge: about 300\nHeight: 181.5 cm\nWeight: 0 kg\nEye color: Amber\nSkin color: Pale\n\nPersonality: Patient.\nRarely speaks.\n\nApparel: Grey cloak\n\nOther features: Left-handed')
     expect(formText(entry, { id: 'x', texts: {} }, 'en')).toBe('Mara')
   })
   it('are copied in the language of the text, with the other one where that is blank', () => {
-    expect(formText(entry, form, 'zh')).toBe('玛拉（流放）\n\n性别：无\n年龄：about 300\n身高：181.5 cm\n体重：0 kg\n\n性格：Patient.\nRarely speaks.\n\n服装：灰斗篷\n\n其他特征：Left-handed')
+    expect(formText(entry, form, 'zh')).toBe('玛拉（流放）\n\n性别：无\n年龄：about 300\n身高：181.5 cm\n体重：0 kg\n瞳色：Amber\n肤色：Pale\n\n性格：Patient.\nRarely speaks.\n\n服装：灰斗篷\n\n其他特征：Left-handed')
   })
   it('keep each language to itself, and nothing that was emptied', () => {
     const changed = withWord(withWord(form, 'zh', 'title', ''), 'zh', 'apparel', '')

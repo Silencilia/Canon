@@ -22,6 +22,9 @@ export interface ArtVersion {
 /** What a form says in one language. What is blank is left out. */
 export interface FormWords {
   title?: string
+  eyes?: string
+  hair?: string
+  skin?: string
   personality?: string
   mainWeapon?: string
   secondWeapon?: string

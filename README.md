@@ -59,7 +59,7 @@ An entry can have two pictures, and each is set on its own:
 
 ## Forms of a character
 
-- **Feature**, under a character's summary, holds what an artist needs: sex, age, height, weight, personality, weapons, apparel, accessory and anything else. All of it is optional.
+- **Feature**, under a character's summary, holds what an artist needs: sex, age, height, weight, colors of eyes, hair and skin, personality, weapons, apparel, accessory and anything else. All of it is optional.
 - A character can have several forms, such as a childhood or a time in exile, each with a title. Dragging the titles changes their order.
 - **Copy as text** copies the form on the screen as plain text, in the language being written in. What is blank in that language is copied from the other one, and what is blank in both is left out.
 
