@@ -73,7 +73,8 @@ h3 { display: flex; justify-content: space-between; align-items: baseline; font-
 .rail button.minor { padding: 4px 0; }
 .rail .wordmark { padding: 6px; margin-bottom: 12px; }
 .rail .error { font-size: 11px; text-align: center; }
-.page { overflow-y: auto; padding: 46px 44px 100px; }
+/* What sticks to the top of a page has to rise through its padding first. */
+.page { --page-top: 46px; overflow-y: auto; padding: var(--page-top) 44px 100px; }
 
 /* Entry tree */
 .entries-view { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 0; }
@@ -125,8 +126,8 @@ h3 { display: flex; justify-content: space-between; align-items: baseline; font-
 .writing-stack > .writing, .writing-stack > .linked-text { grid-area: 1 / 1; min-width: 0; margin: 0; }
 .writing-stack:has(+ .other-text) .prose { min-height: 120px; }
 /* The hint lies under the cursor, and clicks go through it to the editor. */
-.writing-stack .linked-text { pointer-events: none; }
-.writing-stack[data-ghosted] > .writing { display: grid; }
+.writing-stack .linked-text { pointer-events: none; padding-top: var(--format-bar); }
+.writing-stack[data-ghosted] > .writing { display: grid; grid-template-rows: auto 1fr; }
 .other-text { margin: -16px 0 40px; padding-top: 12px; border-top: 1px solid var(--line); }
 .other-text .linked-text { margin-top: 10px; }
 .other-text .prose { min-height: 0; }
@@ -162,11 +163,22 @@ input.title, textarea.summary { padding-left: 8px; margin-left: -9px; width: cal
 textarea.summary { display: block; resize: none; field-sizing: content; margin-top: 12px; font: 300 italic 17px/1.5 var(--book); }
 textarea.summary:lang(zh) { font-style: normal; }
 
+/* The bar above a text. Its height moves the placeholder and the hint in the other language down with the text. */
+.writing, .writing-stack { --format-bar: 46px; }
+.format-bar { position: sticky; top: calc(-1 * var(--page-top)); z-index: 5; display: flex; gap: 6px; height: 34px; margin-bottom: calc(var(--format-bar) - 34px); margin-left: -6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.format-bar > span { display: flex; align-items: center; gap: 1px; }
+.format-bar > span + span { padding-left: 6px; background: linear-gradient(var(--line), var(--line)) left / 1px 16px no-repeat; }
+.format-bar button { display: grid; border: 0; padding: 5px 6px; color: var(--quiet); }
+.format-bar button:hover { background: var(--panel); color: var(--accent); }
+.format-bar button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); }
+
 .writing { position: relative; margin: 18px 0 40px; }
-.placeholder { position: absolute; top: 0; color: var(--quiet); font: 300 17px/1.75 var(--book); pointer-events: none; }
+.placeholder { position: absolute; top: var(--format-bar); color: var(--quiet); font: 300 17px/1.75 var(--book); pointer-events: none; }
 .prose { min-height: 240px; padding-bottom: 20px; font: 400 17px/1.75 var(--book); outline: none; }
 .prose > * + * { margin-top: 0.75em; }
 .prose h1, .prose h2, .prose h3 { display: block; font: 300 24px/1.35 var(--book); color: inherit; }
+/* h1 and h2 are both a heading, and h3 is a subheading. */
+.prose h3 { font-weight: 400; font-size: 19.5px; }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose blockquote { margin: 0; padding-left: 16px; border-left: 1px solid var(--line-strong); color: var(--quiet); }
 .entry-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
@@ -609,6 +621,8 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
   .rail .wordmark { margin: 0 8px; }
   .top-bar { padding-inline: 30px; }
   .entries-view, .story { display: block; overflow-y: auto; }
+  .entries-view > .page, .story > .page { overflow: visible; }
+  .format-bar { top: 0; }
   .tree, .outline { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .with-peek { flex-direction: column; overflow-y: auto; }
   .with-peek > main { flex: none; height: 74vh; }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { linksIn } from '../src/ai/markup'
+import { fromMarkup, linksIn, toMarkup } from '../src/ai/markup'
 import { fieldsToFill, prepare, promptFor, translate } from '../src/ai/translate'
 import { cloudAi, type AiService } from '../src/ai/service'
 import type { Repository } from '../src/data/repository'
@@ -98,6 +98,14 @@ describe('translating', () => {
       expect(ask).toHaveBeenCalledTimes(3)
       expect(s.get('duel')).toBe(DUEL)
     }
+  })
+  it('keeps the format of a link', () => {
+    const marks = [{ type: 'bold' }, { type: 'italic' }]
+    const content = [{ type: 'text', text: 'Then ', marks }, { ...link('lucien', 'Lucien'), marks }, { type: 'text', text: ' fell.' }]
+    const markup = toMarkup(content, () => ({ number: 2, label: 'Lucien' }))
+    expect(markup).toBe('<b><i>Then </i></b><b><i><x2>Lucien</x2></i></b> fell.')
+    expect(linksIn(markup)).toEqual(new Set([2]))
+    expect(fromMarkup(markup, (_, label) => [link('lucien', label)])).toEqual(content)
   })
   it('knows sound tags from broken ones', () => {
     expect(linksIn('a <b>b <x2>c</x2></b><br/> 1 < 2')).toEqual(new Set([2]))

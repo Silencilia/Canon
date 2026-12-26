@@ -22,12 +22,13 @@ export function toMarkup(content: JSONContent[], link: (node: JSONContent) => Li
   return content
     .map((node) => {
       if (node.type === 'hardBreak') return '<br/>'
+      let words = escapeText(node.text ?? '')
       if (node.type === 'entryLink') {
         const { number, label } = link(node)
-        return `<x${number}>${escapeText(label)}</x${number}>`
+        words = `<x${number}>${escapeText(label)}</x${number}>`
       }
       const tags = (node.marks ?? []).flatMap((m) => TAGS[m.type] ?? [])
-      return tags.map((x) => `<${x}>`).join('') + escapeText(node.text ?? '') + tags.toReversed().map((x) => `</${x}>`).join('')
+      return tags.map((x) => `<${x}>`).join('') + words + tags.toReversed().map((x) => `</${x}>`).join('')
     })
     .join('')
 }
@@ -67,7 +68,7 @@ export function fromMarkup(text: string, link: (number: number, label: string) =
     else nodes.push(marked({ type: 'text', text: words }))
   }
   const closeLink = () => {
-    if (inLink?.label.trim()) nodes.push(...link(inLink.number, inLink.label.trim()).map((n) => (n.type === 'text' ? marked(n) : n)))
+    if (inLink?.label.trim()) nodes.push(...link(inLink.number, inLink.label.trim()).map(marked))
     inLink = null
   }
   for (const part of text.split(/(<[^<>]*>)/)) {
