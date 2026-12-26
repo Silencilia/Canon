@@ -16,6 +16,8 @@ import { WritingLanguage } from './Writing'
 
 const MAP_CLASSES: ClassId[] = ['character', 'group', 'artifact']
 const DIAMOND = RADIUS * 1.25
+/** The radius of a group's avatar, before its name. */
+const BADGE = 11
 
 /** Roughly how wide a group's name is, with Chinese characters twice as wide as Latin ones. */
 const textWidth = (text: string) => [...text].reduce((w, c) => w + (c > '\u2e80' ? 14 : 7.2), 0)
@@ -87,9 +89,9 @@ export function RelationsView() {
     const nodes = [...new Set([...shown.flatMap((r) => [r.from, r.to]), ...alone])].sort().map((id): MapNode => {
       const entry = store.get(id)!
       const classId = classOf(world, entry)
-      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: halfOf(entry, lang) }
+      return { id, shape: classId === 'group' ? 'region' : classId === 'artifact' ? 'diamond' : 'circle', half: halfOf(entry, lang) + (classId === 'group' && entry.avatarId ? BADGE + 3 : 0) }
     })
-    // Room for a group's name in every language, so that nothing moves when the language changes.
+    // Room for a group's name in every language, so that nothing moves when the language changes, or when it gets an avatar.
     const roomy = nodes.map((n) => ({ ...n, half: Math.max(...LANGS.map((l) => halfOf(store.get(n.id)!, l))) }))
     return { nodes, roomy, links: shown.filter((r) => !inside.includes(r)), memberships: inside.map((r) => ({ member: r.from, group: r.to })) }
   }, [world, store, hidden, unlinked, lang])
@@ -407,8 +409,8 @@ export function RelationsView() {
               <Edge key={r.id} relation={r} a={lineEnd(r.from)} b={lineEnd(r.to)} bend={(i - (group.length - 1) / 2) * 46 * (r.from < r.to ? 1 : -1)} named={touches(r) || hovered === r.id} onHover={setHovered} dim={!!near && !touches(r)} />
             )),
           )}
-          {nodes.map(({ id, shape }) => here.has(id) && (
-            <NodeMark key={id} entry={store.get(id)!} shape={shape} at={at(id)} selected={focus?.id === id || marked(id)} dim={!!near && !near.has(id)} onHover={setHovered} onOpen={() => {
+          {nodes.map(({ id, shape, half }) => here.has(id) && (
+            <NodeMark key={id} entry={store.get(id)!} shape={shape} half={half} at={at(id)} selected={focus?.id === id || marked(id)} dim={!!near && !near.has(id)} onHover={setHovered} onOpen={() => {
               const p = { x: (at(id).x - cam.left) / unit, y: (at(id).y - cam.top) / unit }
               return linking ? finishLink(id, p) : select([id])
             }} />
@@ -502,9 +504,9 @@ function Edge({ relation, a, b, bend, named, dim, onHover }: { relation: Relatio
   )
 }
 
-function NodeMark({ entry, shape, at, selected, dim, onHover, onOpen }: { entry: Entry; shape: MapNode['shape']; at: Point; selected: boolean; dim: boolean; onHover(id: string | null): void; onOpen(): void }) {
+function NodeMark({ entry, shape, half, at, selected, dim, onHover, onOpen }: { entry: Entry; shape: MapNode['shape']; half: number; at: Point; selected: boolean; dim: boolean; onHover(id: string | null): void; onOpen(): void }) {
   const { world, lang } = useCanon()
-  const url = useImageUrl(entry.imageId)
+  const url = useImageUrl(entry.avatarId)
   const name = mainName(entry, lang)
   const outline = shape === 'circle' ? `M${-RADIUS} 0a${RADIUS} ${RADIUS} 0 1 0 ${RADIUS * 2} 0a${RADIUS} ${RADIUS} 0 1 0 ${-RADIUS * 2} 0` : `M0 ${-DIAMOND}L${DIAMOND} 0L0 ${DIAMOND}L${-DIAMOND} 0Z`
   const size = shape === 'circle' ? RADIUS : DIAMOND
@@ -524,7 +526,18 @@ function NodeMark({ entry, shape, at, selected, dim, onHover, onOpen }: { entry:
       onPointerLeave={() => onHover(null)}
     >
       {shape === 'region' ? (
-        <text className="group-name" y={5}>{name}</text>
+        url ? (
+          <>
+            <g transform={`translate(${BADGE - half} 0)`}>
+              <circle className="back" r={BADGE} />
+              <image href={url} x={-BADGE} y={-BADGE} width={BADGE * 2} height={BADGE * 2} preserveAspectRatio="xMidYMid slice" style={{ clipPath: 'circle(50%)' }} />
+              <circle className="rim" r={BADGE} />
+            </g>
+            <text className="group-name" x={BADGE * 2 + 6 - half} y={5} style={{ textAnchor: 'start' }}>{name}</text>
+          </>
+        ) : (
+          <text className="group-name" y={5}>{name}</text>
+        )
       ) : (
         <>
           <path className="back" d={outline} />

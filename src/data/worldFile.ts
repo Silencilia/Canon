@@ -3,7 +3,10 @@ import { checked } from './check'
 import { migrate } from './migrate'
 import { sampleWorld } from './sample'
 import type { CodexStore } from './store'
-import type { World } from './types'
+import type { Entry, World } from './types'
+
+/** The ids of every picture in a world, whatever it is used for. */
+const picturesOf = (entries: Entry[]) => new Set(entries.flatMap((e) => [e.imageId, e.avatarId]).filter((id) => id !== undefined))
 
 /**
  * A world as one JSON file: the world just as types.ts describes it, plus its pictures.
@@ -13,10 +16,9 @@ export async function exportWorld(store: CodexStore): Promise<{ file: Blob; name
   const { world, repository } = store
   const images: Record<string, string> = {}
   let missingImages = 0
-  for (const { imageId } of world.entries) {
-    if (!imageId || images[imageId]) continue
-    const blob = await repository.getImage(imageId).catch(() => undefined)
-    if (blob) images[imageId] = await toDataUrl(blob)
+  for (const id of picturesOf(world.entries)) {
+    const blob = await repository.getImage(id).catch(() => undefined)
+    if (blob) images[id] = await toDataUrl(blob)
     else missingImages++
   }
   // Characters that some system does not allow in the name of a file.
@@ -48,20 +50,19 @@ export async function importWorld(store: CodexStore, file: Blob): Promise<Import
   // Pictures get new ids as well, so that a file can't replace one that another world uses.
   const ids = new Map<string, string | undefined>()
   let missingImages = 0
-  for (const { imageId } of world.entries) {
-    if (!imageId || ids.has(imageId)) continue
-    const url = Object.hasOwn(pictures, imageId) ? pictures[imageId] : undefined
+  for (const id of picturesOf(world.entries)) {
+    const url = Object.hasOwn(pictures, id) ? pictures[id] : undefined
     try {
       if (typeof url !== 'string' || !url.startsWith('data:image/')) throw new Error('no picture')
-      ids.set(imageId, await store.addImage(await (await fetch(url)).blob()))
+      ids.set(id, await store.addImage(await (await fetch(url)).blob()))
     } catch {
-      ids.set(imageId, undefined)
+      ids.set(id, undefined)
       missingImages++
     }
   }
-  const entries = world.entries.map(({ imageId, ...entry }) => {
-    const id = imageId && ids.get(imageId)
-    return id ? { ...entry, imageId: id } : entry
+  const entries = world.entries.map(({ imageId, avatarId, ...entry }) => {
+    const [art, avatar] = [imageId && ids.get(imageId), avatarId && ids.get(avatarId)]
+    return { ...entry, ...(art && { imageId: art }), ...(avatar && { avatarId: avatar }) }
   })
   await addBeside(store, { ...world, id: crypto.randomUUID(), entries })
   return { dropped, missingImages }

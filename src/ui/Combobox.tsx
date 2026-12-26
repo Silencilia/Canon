@@ -1,8 +1,12 @@
 import { useId, useRef, useState } from 'react'
+import type { Entry } from '../data/types'
+import { Avatar } from './Avatar'
 
 export interface Option {
   key: string
   label: string
+  /** The entry this stands for, to show its avatar. */
+  entry?: Entry
   hint?: string
   pick(): void
 }
@@ -78,7 +82,7 @@ export function Combobox({ label, placeholder, autoFocus, options }: Props) {
                 pick(o)
               }}
             >
-              <span>{o.label}</span>
+              <span>{o.entry && <Avatar entry={o.entry} />}{o.label}</span>
               {o.hint && <small>{o.hint}</small>}
             </li>
           ))}
