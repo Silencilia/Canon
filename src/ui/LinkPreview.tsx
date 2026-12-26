@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { formatRange } from '../data/dates'
 import { shown } from '../data/text'
 import { isUnwritten, mainName, typeName } from '../data/types'
-import { useCanon, useImageUrl } from './context'
+import { Avatar } from './Avatar'
+import { useCanon } from './context'
 
 const WIDTH = 290
 
@@ -12,7 +13,6 @@ export function LinkPreview() {
   const { store, world, lang } = useCanon()
   const [at, setAt] = useState<{ id: string; left: number; top?: number; bottom?: number } | null>(null)
   const entry = store.get(at?.id)
-  const url = useImageUrl(entry?.imageId)
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -48,7 +48,7 @@ export function LinkPreview() {
   const when = formatRange(entry.start, entry.end, world.calendars)
   return (
     <div className="preview" style={{ left: at.left, top: at.top, bottom: at.bottom, width: WIDTH }}>
-      {url && <img src={url} alt="" />}
+      <Avatar entry={entry} />
       <div>
         <strong>{mainName(entry, lang)}</strong>
         <small>{[typeName(world, entry), when].filter(Boolean).join(t(', '))}</small>

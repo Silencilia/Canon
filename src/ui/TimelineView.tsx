@@ -4,6 +4,7 @@ import { calendarAt, dateAt, formatAxis } from '../data/dates'
 import { allScenes, datedEvents, entrySpan, type EventTime } from '../data/derive'
 import { ENTITY_CLASSES } from '../data/taxonomy'
 import { classOf, isNote, mainName, titleOf, type Entry } from '../data/types'
+import { Avatar } from './Avatar'
 import { Calendars } from './Calendars'
 import { CompareTimeline, precisionOf, zoomed, type Span } from './CompareTimeline'
 import { ReadTimeline } from './ReadTimeline'
@@ -159,6 +160,7 @@ export function TimelineView() {
               <span className="quiet">{t('Events without a date')}</span>
               {undated.map((e) => (
                 <button key={e.id} className="undated" data-entry-id={e.id} onClick={() => shared.open(e)}>
+                  <Avatar entry={e} />
                   {mainName(e, lang)}
                 </button>
               ))}

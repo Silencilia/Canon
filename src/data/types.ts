@@ -18,7 +18,10 @@ export interface Entry extends Written {
   /** The id of an EntryTypeDef, or NOTE. The type gives the class. */
   typeId: string
   aliases: Alias[]
+  /** Concept art, shown wide on the entry's page. */
   imageId?: string
+  /** A square picture, shown in a circle before the name and on the relations map. */
+  avatarId?: string
   /** The folder this entry sits in, inside its type. */
   folderId?: string
   /** Where it was dragged to in its list. Entries that were never placed follow by name. */

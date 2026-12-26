@@ -4,6 +4,7 @@ import { calendarAt, dateAt, formatAxis, formatRange, ticksBetween, toAxis } fro
 import { entrySpan } from '../data/derive'
 import { CLASSES } from '../data/taxonomy'
 import { classOf, mainName, typeName, type Entry } from '../data/types'
+import { AvatarOrDot } from './Avatar'
 import { bandOf, EventMark, extentOf, LifeLine } from './EventMark'
 import type { TimelineProps } from './TimelineView'
 import { useCanon } from './context'
@@ -177,7 +178,7 @@ export function CompareTimeline({ events, lives, last, focus, related, told, cal
             {startsClass(i) && <h2 className="lane-class">{t(CLASSES[classId].name)}</h2>}
             <div className={`lane life${dim ? ' dim' : ''}`} data-class={classId} data-selected={focus?.id === e.id || undefined}>
               <button className="lane-label" data-entry-id={e.id} title={typeName(world, e)} onClick={() => open(e)}>
-                <i className="dot" />
+                <AvatarOrDot entry={e} />
                 <span>{mainName(e, lang)}</span>
               </button>
               <div className="track">

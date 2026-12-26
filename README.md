@@ -50,6 +50,13 @@ Events stand apart. They have a time and join the entries that take part. Relati
 - The bar in the corner draws groups as fluid shapes or as boxes, and sets how blobby or round they are.
 - Pan with the middle button, or hold Space and drag. Zoom with the wheel.
 
+## Pictures
+
+An entry can have two pictures, and each is set on its own:
+
+- **Concept art** is shown wide, 16:9, beside the entry's text. Clicking it shows the whole picture. Pasting a picture on the page sets it.
+- **The avatar** is square, and shown in a circle before the entry's name, in lists, on the timeline and on the relations map. When one is chosen, dragging and zooming decide which part of it to keep.
+
 ## Two languages
 
 - Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch at the top of each page, the timeline and the relations map included, chooses which one is shown, and it stays the same from page to page.
@@ -96,4 +103,4 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
 - `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book on the sign-in page.
 
-`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts`. A test checks that it uses every type, and every field but the picture. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.
+`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts`. A test checks that it uses every type, and every field but the pictures. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.

@@ -5,7 +5,8 @@ import { entrySpan, type EventTime } from '../data/derive'
 import { shown } from '../data/text'
 import { ENTITY_CLASSES } from '../data/taxonomy'
 import { classOf, mainName, typeName, type Entry } from '../data/types'
-import { useCanon, useImageUrl, usePreference } from './context'
+import { Avatar } from './Avatar'
+import { useCanon, usePreference } from './context'
 import { bandOf, EventMark, LifeLine, type Extent } from './EventMark'
 import { Icon } from './Icon'
 import { EntryChip, EntryPicker } from './pickers'
@@ -119,7 +120,7 @@ export function ReadTimeline({ events, focus, related, told, calendarId, open }:
           const kept = followed.includes(e.id)
           return (
             <span key={e.id} data-class={classOf(world, e)} data-selected={focus?.id === e.id || undefined}>
-              <button className="name" data-entry-id={e.id} title={mainName(e, lang)} onClick={() => open(e)}>{mainName(e, lang)}</button>
+              <button className="name" data-entry-id={e.id} title={mainName(e, lang)} onClick={() => open(e)}><Avatar entry={e} />{mainName(e, lang)}</button>
               <button
                 className="text"
                 aria-label={kept ? t('Stop following {name}', { name: mainName(e, lang) }) : t('Keep following {name}', { name: mainName(e, lang) })}
@@ -213,7 +214,6 @@ function Moment({ time: { event, range, lasting }, calendars: ids, selected, asi
 }) {
   const { store, world, go, lang } = useCanon()
   const { calendars } = world
-  const url = useImageUrl(event.imageId)
   const summary = shown(event, lang, 'summary')
   const involved = (event.involved ?? []).flatMap((id) => store.get(id) ?? [])
   const inCalendar = (date: WorldDate, id: string) => {
@@ -233,9 +233,8 @@ function Moment({ time: { event, range, lasting }, calendars: ids, selected, asi
       </button>
       {/* The name is the button for the keyboard, and the rest of the card only makes it easier to hit. */}
       <div className="card" onClick={(e) => !(e.target as Element).closest('button') && open(event)}>
-        {url && <img src={url} alt="" />}
         <div>
-          <button className="name" data-entry-id={event.id} aria-pressed={selected} onClick={() => open(event)}>{mainName(event, lang)}</button>
+          <button className="name" data-entry-id={event.id} aria-pressed={selected} onClick={() => open(event)}><Avatar entry={event} />{mainName(event, lang)}</button>
           <small className="quiet">{typeName(world, event)}</small>
           {scenes.map((s) => (
             <button key={s.id} className="scene-badge" title={t('Scene {n}: {name}', { n: s.number, name: s.title })} onClick={() => go({ view: 'story', sceneId: s.id })}>{s.number}</button>

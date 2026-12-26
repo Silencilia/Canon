@@ -2,6 +2,7 @@ import { t } from '../i18n'
 import { langFor, textIn } from '../data/text'
 import type { Entry } from '../data/types'
 import { classOf, mainName, typeName } from '../data/types'
+import { Avatar } from './Avatar'
 import { Connections } from './Connections'
 import { useCanon, useImageUrl } from './context'
 import { EntryFacts } from './EntryFacts'
@@ -24,7 +25,10 @@ export function Peek({ entry }: { entry: Entry }) {
         <i className="dot" />
         {typeName(world, entry)}
       </p>
-      <TitleField of={entry} in="entries" className="peek-title" label={t('Main name')} />
+      <div className="title-line">
+        <Avatar entry={entry} />
+        <TitleField of={entry} in="entries" className="peek-title" label={t('Main name')} />
+      </div>
       {summary && <p className={`summary${summaryLang === lang ? '' : ' ghost'}`} lang={summaryLang}>{summary}</p>}
       <button className="text" onClick={() => go({ view: 'entries', entryId: entry.id })}>
         {t('Open the full entry')}

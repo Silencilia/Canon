@@ -152,6 +152,7 @@ export function checked(file: World): { world: World; dropped: number } {
       texts: texts(e.texts, where),
       aliases: (Array.isArray(e.aliases) ? e.aliases : []).flatMap((a: unknown): Alias[] => (isObject(a) && typeof a.text === 'string' ? [{ text: a.text, kind: a.kind === 'former' || a.kind === 'assumed' ? a.kind : 'alias' }] : [])),
       ...(typeof e.imageId === 'string' && e.imageId && { imageId: e.imageId }),
+      ...(typeof e.avatarId === 'string' && e.avatarId && { avatarId: e.avatarId }),
       ...(folderId && { folderId }),
       ...(isNumber(e.order) && { order: e.order }),
       ...(e.unique === true && { unique: true }),
