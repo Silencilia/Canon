@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { artOf } from '../src/data/art'
 import { cloudRepository } from '../src/data/cloud'
 import { migrate } from '../src/data/migrate'
 import { changesBetween } from '../src/data/rows'
@@ -159,6 +160,25 @@ describe('the database', () => {
     expect((await rpc('save_world', args)).error).toBeTruthy()
     expect((await rpc('save_world', { ...args, p_format: 3 })).error).toMatchObject({ code: 'PT426' })
     expect((await rpc('load_world', { p_id: old.world.id })).error).toBeTruthy()
+  })
+
+  it('lets in a copy from before versions of concept art, which can’t clear them', async () => {
+    const world = lanternCoast()
+    const art = [{ imageId: 'young', name: 'Aged 12' }, { imageId: 'old', name: '' }]
+    const store = new CodexStore(cloudRepository(client(ANN), ANN), world)
+    store.updateEntry('mara', { imageId: 'old', art })
+    await store.flush()
+    const repository = cloudRepository(client(ANN), ANN)
+    expect((await repository.load(world.id)).entries.find((e) => e.id === 'mara')).toMatchObject({ imageId: 'old', art })
+    const { rpc } = client(ANN)
+    const { data } = await rpc('load_world', { p_id: world.id, p_format: 5 })
+    const { art: _, ...row } = (data as { entries: Record<string, unknown>[] }).entries.find((e) => e.id === 'mara')!
+    const args = { p_id: world.id, p_name: 'x', p_positions: {}, p_changes: { entries: { upsert: [{ ...row, image_id: 'new', avatar_id: 'face' }], delete: [] } } }
+    expect((await rpc('save_world', { ...args, p_revision: (data as { revision: number }).revision, p_format: 5 })).error).toBeNull()
+    const mara = (await repository.load(world.id)).entries.find((e) => e.id === 'mara')!
+    expect(mara).toMatchObject({ imageId: 'new', avatarId: 'face', art })
+    // The picture the older copy set is one more version.
+    expect(artOf(mara).map((v) => v.imageId)).toEqual(['new', 'young', 'old'])
   })
 
   it('lets in a copy from before avatars, which can’t clear one', async () => {
