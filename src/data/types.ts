@@ -19,6 +19,31 @@ export interface ArtVersion {
   name: string
 }
 
+/** What a form says in one language. What is blank is left out. */
+export interface FormWords {
+  title?: string
+  personality?: string
+  mainWeapon?: string
+  secondWeapon?: string
+  apparel?: string
+  accessory?: string
+  other?: string
+}
+
+/** One way a character can look, such as in childhood or in exile, with what an artist needs to draw it. */
+export interface Form {
+  id: string
+  /** 'none' for a character that has no sex, and undefined when it is not said. */
+  sex?: 'male' | 'female' | 'none'
+  /** In words, because it may be "about 300" or "looks 20". */
+  age?: string
+  /** In centimetres. */
+  height?: number
+  /** In kilograms. */
+  weight?: number
+  texts: Partial<Record<Lang, FormWords>>
+}
+
 /** The title is the entry's main name, which each language has its own of. */
 export interface Entry extends Written {
   id: string
@@ -31,6 +56,8 @@ export interface Entry extends Written {
   art?: ArtVersion[]
   /** A square picture, shown in a circle before the name and on the relations map. */
   avatarId?: string
+  /** Characters only: the forms they take, in the user's order. */
+  forms?: Form[]
   /** The folder this entry sits in, inside its type. */
   folderId?: string
   /** Where it was dragged to in its list. Entries that were never placed follow by name. */

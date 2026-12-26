@@ -8,7 +8,7 @@ import { sampleWorld } from './sample'
 import type { World } from './types'
 
 /** The shape of the data this version reads and writes. The database refuses any other, so an old copy cannot damage a world. */
-const FORMAT = 6
+const FORMAT = 7
 
 const EXIT_KEY = 'canon.cloud.unsaved'
 const OPEN_KEY = 'canon.cloud.open'

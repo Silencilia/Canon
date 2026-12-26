@@ -57,6 +57,12 @@ An entry can have two pictures, and each is set on its own:
 - **Concept art** is shown wide, 16:9, beside the entry's text. It can have several versions, such as one for each age or part of the plot, and each has a name. The primary version is the large one, and the others stand below it. Clicking any of them shows it whole, where the arrows lead through all versions and each can be named, made primary, replaced or deleted. Dragging the small pictures changes their order. Pasting or dropping a picture on the page adds a version.
 - **The avatar** is square, and shown in a circle before the entry's name, in lists, on the timeline and on the relations map. When one is chosen, dragging and zooming decide which part of it to keep.
 
+## Forms of a character
+
+- **Feature**, under a character's summary, holds what an artist needs: sex, age, height, weight, personality, weapons, apparel, accessory and anything else. All of it is optional.
+- A character can have several forms, such as a childhood or a time in exile, each with a title. Dragging the titles changes their order.
+- **Copy as text** copies the form on the screen as plain text, in the language being written in. What is blank in that language is copied from the other one, and what is blank in both is left out.
+
 ## Two languages
 
 - Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch at the top of each page, the timeline and the relations map included, chooses which one is shown, and it stays the same from page to page.
@@ -95,6 +101,7 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/derive.ts` works out what the systems tell each other. None of that is stored.
 - `src/data/dates.ts` reads, compares and converts dates between the world's own calendars.
 - `src/data/art.ts` reads and changes the versions of an entry's concept art.
+- `src/data/forms.ts` reads and changes the forms of a character, and writes one as plain text.
 - `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
