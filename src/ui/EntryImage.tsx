@@ -5,7 +5,7 @@ import { mainName, type Entry } from '../data/types'
 import { useCanon, useImageUrl } from './context'
 import { Icon } from './Icon'
 
-/** The optional picture on an entry. Click, drop or paste to set it. */
+/** The optional concept art of an entry. Click, drop or paste to set it. */
 export function EntryImage({ entry }: { entry: Entry }) {
   const { store, lang } = useCanon()
   const url = useImageUrl(entry.imageId)
@@ -66,7 +66,7 @@ export function EntryImage({ entry }: { entry: Entry }) {
       />
       {entry.imageId ? (
         <>
-          <button className="picture" aria-label={t('View the image of {name}', { name: mainName(entry, lang) })} onClick={() => dialog.current?.showModal()}>
+          <button className="picture" aria-label={t('View the concept art of {name}', { name: mainName(entry, lang) })} onClick={() => dialog.current?.showModal()}>
             {url && <img src={url} alt="" />}
           </button>
           <div className="image-actions">
@@ -80,7 +80,7 @@ export function EntryImage({ entry }: { entry: Entry }) {
       ) : (
         <button className="picture empty" onClick={() => input.current?.click()}>
           <Icon name="image" size={22} />
-          <span>{t('Add an image')}</span>
+          <span>{t('Add concept art')}</span>
           <small>{t('Click, drop or paste')}</small>
         </button>
       )}

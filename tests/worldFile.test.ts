@@ -18,7 +18,9 @@ beforeAll(() => {
   })
 })
 
+/** Entries given concept art, and one of them an avatar as well. */
 const PICTURED = ['ona', 'shelf', 'patience']
+const AVATAR = 'ona'
 
 /** A place to keep worlds, in memory. It opens with the sample, given a few pictures, unless told otherwise. */
 async function open(first?: World) {
@@ -31,12 +33,16 @@ async function open(first?: World) {
     putImage: async (id: string, image: Blob) => void images.set(id, image),
   } as unknown as Repository
   const store = new CodexStore(repository, first ?? sampleWorld())
-  if (!first) for (const id of PICTURED) store.updateEntry(id, { imageId: await store.addImage(new Blob([id], { type: 'image/png' })) })
+  if (!first) {
+    const picture = (words: string) => store.addImage(new Blob([words], { type: 'image/png' }))
+    for (const id of PICTURED) store.updateEntry(id, { imageId: await picture(id) })
+    store.updateEntry(AVATAR, { avatarId: await picture('avatar') })
+  }
   await store.flush()
   return { store, worlds, images }
 }
 const fileOf = (value: unknown) => new Blob([typeof value === 'string' ? value : JSON.stringify(value)])
-const withoutIds = (w: World) => ({ ...w, id: '', name: '', entries: w.entries.map((e) => ({ ...e, ...(e.imageId && { imageId: 'some' }) })) })
+const withoutIds = (w: World) => ({ ...w, id: '', name: '', entries: w.entries.map((e) => ({ ...e, ...(e.imageId && { imageId: 'some' }), ...(e.avatarId && { avatarId: 'some' }) })) })
 
 describe('a world as a file', () => {
   it('comes back whole for someone else, pictures included', async () => {
@@ -50,6 +56,7 @@ describe('a world as a file', () => {
     expect(world.name).toBe('The Long Thaw')
     expect(withoutIds(world)).toEqual(withoutIds(mine.store.world))
     for (const id of PICTURED) expect(await theirs.images.get(theirs.store.get(id)!.imageId!)!.text()).toBe(id)
+    expect(await theirs.images.get(theirs.store.get(AVATAR)!.avatarId!)!.text()).toBe('avatar')
     expect([...theirs.worlds.keys()]).toContain('theirs')
   })
   it('never replaces a world or a picture that is already here', async () => {
@@ -60,7 +67,7 @@ describe('a world as a file', () => {
     await importWorld(store, file)
     expect(store.world.name).toBe('The Long Thaw (2)')
     expect(worlds.get(original.id)!.entries.find((e) => e.id === 'ona')!.aliases).toEqual([])
-    expect(images.size).toBe(6)
+    expect(images.size).toBe(8)
     await addSample(store)
     expect([...worlds.values()].map((w) => w.name)).toEqual(['The Long Thaw', 'The Long Thaw (2)', 'The Long Thaw (3)'])
   })
@@ -68,9 +75,9 @@ describe('a world as a file', () => {
     const { store, images } = await open()
     images.clear()
     const { file, missingImages } = await exportWorld(store)
-    expect(missingImages).toBe(3)
-    expect(await importWorld(store, file)).toEqual({ dropped: 0, missingImages: 3 })
-    expect(store.world.entries.some((e) => e.imageId)).toBe(false)
+    expect(missingImages).toBe(4)
+    expect(await importWorld(store, file)).toEqual({ dropped: 0, missingImages: 4 })
+    expect(store.world.entries.some((e) => e.imageId || e.avatarId)).toBe(false)
   })
   it('makes a name that every system allows', async () => {
     const { store } = await open({ ...sampleWorld(), name: 'A/B: "寒冬"?' })

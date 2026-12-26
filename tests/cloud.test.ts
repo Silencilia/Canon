@@ -161,6 +161,29 @@ describe('the database', () => {
     expect((await rpc('load_world', { p_id: old.world.id })).error).toBeTruthy()
   })
 
+  it('lets in a copy from before avatars, which can’t clear one', async () => {
+    const world = lanternCoast()
+    const store = new CodexStore(cloudRepository(client(ANN), ANN), world)
+    store.updateEntry('mara', { imageId: 'art', avatarId: 'face' })
+    await store.flush()
+    const { rpc } = client(ANN)
+    const { data } = await rpc('load_world', { p_id: world.id, p_format: 4 })
+    const { avatar_id: avatar, ...row } = (data as { entries: Record<string, unknown>[] }).entries.find((e) => e.id === 'mara')!
+    expect(avatar).toBe('face')
+    const args = { p_id: world.id, p_name: 'x', p_positions: {}, p_changes: { entries: { upsert: [{ ...row, image_id: null, is_unique: true }], delete: [] } } }
+    const saved = await rpc('save_world', { ...args, p_revision: (data as { revision: number }).revision, p_format: 4 })
+    expect(saved.error).toBeNull()
+    const repository = cloudRepository(client(ANN), ANN)
+    const mara = (await repository.load(world.id)).entries.find((e) => e.id === 'mara')!
+    expect(mara).toMatchObject({ unique: true, avatarId: 'face' })
+    expect(mara.imageId).toBeUndefined()
+    // This version can.
+    const now = new CodexStore(repository, await repository.load(world.id))
+    now.updateEntry('mara', { avatarId: undefined })
+    await now.flush()
+    expect((await repository.load(world.id)).entries.find((e) => e.id === 'mara')!.avatarId).toBeUndefined()
+  })
+
   it('has nothing to send when nothing changed', () => {
     const world = lanternCoast()
     expect(changesBetween(world, { ...world })).toEqual({})

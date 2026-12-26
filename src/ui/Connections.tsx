@@ -6,6 +6,7 @@ import { mentionedIn } from '../data/links'
 import { other, own, reads, relationLabel, relationType, sidesOf, widened, type Side } from '../data/relationKinds'
 import { classOf, mainName, type Entry, type Relation } from '../data/types'
 import { Combobox, type Option } from './Combobox'
+import { Avatar } from './Avatar'
 import { useCanon } from './context'
 import { Name } from './Name'
 import { EntryChip, EntryPicker, MomentField } from './pickers'
@@ -29,7 +30,7 @@ export function Connections({ entry }: { entry: Entry }) {
         </h3>
         {events.map((e) => (
           <button key={e.id} className="row" data-entry-id={e.id} onClick={() => go({ entryId: e.id })}>
-            <span><Name of={e} /></span>
+            <span><Avatar entry={e} /><Name of={e} /></span>
             <small>{formatRange(e.start, e.end, world.calendars) || t('No date')}</small>
           </button>
         ))}

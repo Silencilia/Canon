@@ -10,7 +10,7 @@ import type { AliasKind, Chapter, Entry, Moment, Relation, Scene, Storyline, Wor
 
 /**
  * The world a new user starts with. It is small enough to read in one sitting, and uses
- * every class, type and field but the picture at least once, which a test checks. Its words are in sampleText.ts.
+ * every class, type and field but the pictures at least once, which a test checks. Its words are in sampleText.ts.
  */
 
 const CALENDARS: Calendar[] = [

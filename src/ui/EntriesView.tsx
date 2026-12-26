@@ -5,6 +5,7 @@ import { datedEvents } from '../data/derive'
 import { CLASSES, ENTITY_CLASSES, type ClassId } from '../data/taxonomy'
 import { langOf, textIn } from '../data/text'
 import { allNames, classOf, isNote, mainName, type AliasKind, type Entry, type Folder } from '../data/types'
+import { Avatar, AvatarField } from './Avatar'
 import { Connections } from './Connections'
 import { useCanon, usePreference } from './context'
 import { EntryFacts } from './EntryFacts'
@@ -42,7 +43,7 @@ export function EventsView() {
   const row = (e: Entry) => (
     <button key={e.id} className="item event-row" aria-current={e.id === event?.id || undefined} onClick={() => go({ entryId: e.id })}>
       <small>{formatRange(e.start, e.end, world.calendars) || t('No date')}</small>
-      <span><Name of={e} /><UnwrittenMark entry={e} /></span>
+      <span><Avatar entry={e} /><Name of={e} /><UnwrittenMark entry={e} /></span>
     </button>
   )
   return (
@@ -122,7 +123,10 @@ function EntryPage({ entry }: { entry: Entry }) {
             </select>
           )}
         </p>
-        <TitleField of={entry} in="entries" className="title" label={t('Main name')} />
+        <div className="title-line">
+          <AvatarField entry={entry} />
+          <TitleField of={entry} in="entries" className="title" label={t('Main name')} />
+        </div>
         <OtherNames entry={entry} />
         <SummaryField of={entry} in="entries" className="summary" label={t('Summary')} />
         <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write about this entry. Stored names link as you type. For a new one, type @ and its name, or select the words and right-click.')} />

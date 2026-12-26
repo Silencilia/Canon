@@ -8,6 +8,7 @@ import { CLASSES, type ClassId } from '../data/taxonomy'
 import { textIn, shown, type Lang } from '../data/text'
 import { mainName, typeName, type Entry } from '../data/types'
 import type { Suggestion } from '../linking/match'
+import { Avatar } from '../ui/Avatar'
 import { EntryLink, linkAttrs } from './entryLink'
 import { createOptions, optionsForSelection, optionsWhileTyping, readSelection, type Option } from './options'
 import { SuggestPlugin, type SuggestHandlers } from './suggestPlugin'
@@ -271,6 +272,7 @@ function NameOption({ suggestion: { entry, name }, options, at, store, lang }: {
   return (
     <>
       <span className="option-name">
+        <Avatar entry={entry} />
         {name}
         {!mainListed && <em>{main}</em>}
       </span>

@@ -5,6 +5,7 @@ import { momentText } from '../data/derive'
 import type { ClassId } from '../data/taxonomy'
 import { classOf, mainName, typeName, type Entry, type Moment } from '../data/types'
 import { searchEntries } from '../linking/match'
+import { AvatarOrDot } from './Avatar'
 import { Combobox, type Option } from './Combobox'
 import { useCanon } from './context'
 import { Icon } from './Icon'
@@ -27,6 +28,7 @@ export function EntryPicker({ label, placeholder, classes, createIn = classes, e
     const found = searchEntries(index, query, lang, 7)
     const list: Option[] = found.map((s) => ({
       key: s.entry.id,
+      entry: s.entry,
       label: mainName(s.entry, lang),
       hint: s.name === mainName(s.entry, lang) ? typeName(world, s.entry) : s.name,
       pick: () => onPick(s.entry),
@@ -49,7 +51,7 @@ export function EntryChip({ entry, onRemove, onOpen }: { entry: Entry; onRemove?
   return (
     <span className="chip" data-class={classOf(world, entry)}>
       <button className="chip-name" data-entry-id={entry.id} onClick={onOpen ?? (() => go({ entryId: entry.id }))}>
-        <i className="dot" />
+        <AvatarOrDot entry={entry} />
         <Name of={entry} />
       </button>
       {onRemove && (
@@ -125,6 +127,7 @@ export function MomentField({ label, value, onChange }: { label: string; value: 
       ...(date ? [{ key: 'date', label: formatDate(date, world.calendars), hint: t('Date'), pick: () => onChange({ date }) }] : []),
       ...events.map((s) => ({
         key: s.entry.id,
+        entry: s.entry,
         label: mainName(s.entry, lang),
         hint: s.entry.start && formatDate(s.entry.start, world.calendars),
         pick: () => onChange({ eventId: s.entry.id }),
