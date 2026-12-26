@@ -177,7 +177,7 @@ textarea.summary:lang(zh) { font-style: normal; }
 .unlinked { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--quiet); border-top: 1px solid var(--line); padding-top: 10px; }
 .unlinked button { flex: none; }
 
-.entry-image { margin-bottom: 20px; position: relative; }
+.entry-image { margin-bottom: 20px; }
 .picture { display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--panel); }
 /* A tall picture shows its upper part, where a face usually is. */
 .picture img, .peek-image { object-position: 50% 25%; }
@@ -185,7 +185,8 @@ textarea.summary:lang(zh) { font-style: normal; }
 .picture.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; aspect-ratio: auto; height: 104px; border: 1px dashed var(--line-strong); background: none; color: var(--quiet); }
 .entry-image.over .picture { border: 1px dashed var(--accent); background: var(--accent-soft); }
 .image-actions { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; opacity: 0; }
-.entry-image:hover .image-actions, .image-actions:focus-within { opacity: 1; }
+.primary-art { position: relative; }
+.primary-art:hover .image-actions, .image-actions:focus-within { opacity: 1; }
 .image-actions button { background: var(--raised); font-size: 12px; padding: 2px 9px; }
 .title-line { display: flex; align-items: center; gap: 14px; }
 .entry-main .title-line { margin: 8px 0; }
@@ -212,9 +213,45 @@ textarea.summary:lang(zh) { font-style: normal; }
 .cropper::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px color-mix(in srgb, var(--bg) 65%, transparent), inset 0 0 0 1px var(--line-strong); pointer-events: none; }
 .world-window .crop-zoom { display: flex; align-items: center; gap: 10px; }
 .crop-zoom input { width: 180px; padding: 0; }
-.lightbox { border: 0; padding: 0; background: none; max-width: 94vw; max-height: 94vh; }
-.lightbox img { display: block; max-width: 94vw; max-height: 94vh; }
-.lightbox::backdrop { background: rgb(12 18 20 / 0.8); }
+/* Every version of the concept art, each with its name. */
+.only-version { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12.5px; }
+.only-version button { flex: none; }
+.versions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 8px; margin-top: 9px; }
+.version { position: relative; display: block; min-width: 0; padding: 0; border: 0; border-radius: 6px; text-align: center; }
+.thumbnail { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: var(--panel); }
+.thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.version:hover .thumbnail { box-shadow: 0 0 0 1px var(--accent); }
+.version[aria-current] .thumbnail, .version.over .thumbnail { box-shadow: 0 0 0 2px var(--accent); }
+.version.add .thumbnail { border: 1px dashed var(--line-strong); background: none; color: var(--quiet); }
+.version-name { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.35; }
+.primary-mark { position: absolute; top: 3px; left: 3px; display: grid; padding: 2px; border-radius: 50%; background: var(--raised); color: var(--accent); }
+.primary-mark .icon, .is-primary .icon { fill: currentColor; }
+
+/* One version in full size. It is dark in both themes, so that the picture stands out. */
+.lightbox {
+  color-scheme: dark; --bg: #15181a; --panel: #1a1e20; --raised: #20262a; --line: #2b3235; --line-strong: #3d474b;
+  --text: #dde3e4; --quiet: #94a1a6; --accent: #8fc3cd; --bad: #e59a92;
+  color: var(--text); border: 0; padding: 18px 0 14px; background: none; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; overflow: hidden;
+}
+.lightbox[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.lightbox .close { position: absolute; z-index: 1; top: 14px; right: 16px; display: grid; border: 0; padding: 7px; border-radius: 50%; background: var(--raised); }
+.stage { position: relative; display: grid; place-items: center; min-height: 0; padding: 0 72px; }
+.stage img { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.step { position: absolute; top: 50%; right: 16px; translate: 0 -50%; display: grid; border: 0; padding: 9px; border-radius: 50%; background: var(--raised); }
+.step.back { right: auto; left: 16px; rotate: 180deg; }
+.version-line { display: grid; justify-items: center; gap: 8px; padding: 0 16px; }
+.version-line input { width: min(460px, 100%); text-align: center; font: 300 22px/1.3 var(--book); border-color: transparent; }
+.version-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; font-size: 12.5px; }
+.version-actions button { background: var(--raised); }
+.is-primary { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.lightbox .versions { display: flex; margin: 0; padding: 4px 16px; overflow-x: auto; justify-content: safe center; }
+.lightbox .version { flex: 0 0 104px; }
+@media (max-width: 860px) {
+  .stage { padding: 0 8px; }
+  .step { right: 8px; }
+  .step.back { left: 8px; }
+}
+.lightbox::backdrop { background: rgb(12 18 20 / 0.97); }
 
 .fields { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 8px; align-items: baseline; margin-bottom: 22px; }
 .fields .label, .relation-form .label { color: var(--quiet); font-size: 12.5px; }

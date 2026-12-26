@@ -12,14 +12,23 @@ export interface Alias {
   kind: AliasKind
 }
 
+/** One version of an entry's concept art, such as how a character looks at one age. */
+export interface ArtVersion {
+  imageId: string
+  /** Empty until the user names it. */
+  name: string
+}
+
 /** The title is the entry's main name, which each language has its own of. */
 export interface Entry extends Written {
   id: string
   /** The id of an EntryTypeDef, or NOTE. The type gives the class. */
   typeId: string
   aliases: Alias[]
-  /** Concept art, shown wide on the entry's page. */
+  /** Concept art, shown wide on the entry's page. With several versions, this is the primary one. */
   imageId?: string
+  /** Every version of the concept art, in the user's order. Read it with artOf. */
+  art?: ArtVersion[]
   /** A square picture, shown in a circle before the name and on the relations map. */
   avatarId?: string
   /** The folder this entry sits in, inside its type. */

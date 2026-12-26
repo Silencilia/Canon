@@ -71,6 +71,22 @@ describe('a world as a file', () => {
     await addSample(store)
     expect([...worlds.values()].map((w) => w.name)).toEqual(['The Long Thaw', 'The Long Thaw (2)', 'The Long Thaw (3)'])
   })
+  it('carries every version of concept art, and leaves out one whose picture is missing', async () => {
+    const mine = await open()
+    const [young, old] = await Promise.all(['young', 'old'].map((words) => mine.store.addImage(new Blob([words], { type: 'image/png' }))))
+    const art = [{ imageId: young, name: 'Aged 12' }, { imageId: old, name: 'After the war' }]
+    mine.store.updateEntry('ona', { imageId: old, art })
+    const brought = async () => {
+      const theirs = await open({ ...sampleWorld(), id: 'theirs', name: 'Theirs' })
+      const { missingImages } = await importWorld(theirs.store, (await exportWorld(mine.store)).file)
+      const ona = theirs.store.get('ona')!
+      const words = await Promise.all((ona.art ?? []).map(async (v) => [v.name, await theirs.images.get(v.imageId)!.text()]))
+      return { missingImages, words, primary: await theirs.images.get(ona.imageId!)!.text() }
+    }
+    expect(await brought()).toEqual({ missingImages: 0, words: [['Aged 12', 'young'], ['After the war', 'old']], primary: 'old' })
+    mine.images.delete(old)
+    expect(await brought()).toEqual({ missingImages: 1, words: [['Aged 12', 'young']], primary: 'young' })
+  })
   it('says so when a picture is missing', async () => {
     const { store, images } = await open()
     images.clear()

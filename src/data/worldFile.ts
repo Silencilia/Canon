@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { artOf, withArt } from './art'
 import { checked } from './check'
 import { migrate } from './migrate'
 import { sampleWorld } from './sample'
@@ -6,7 +7,7 @@ import type { CodexStore } from './store'
 import type { Entry, World } from './types'
 
 /** The ids of every picture in a world, whatever it is used for. */
-const picturesOf = (entries: Entry[]) => new Set(entries.flatMap((e) => [e.imageId, e.avatarId]).filter((id) => id !== undefined))
+const picturesOf = (entries: Entry[]) => new Set(entries.flatMap((e) => [...artOf(e).map((v) => v.imageId), e.avatarId]).filter((id) => id !== undefined))
 
 /**
  * A world as one JSON file: the world just as types.ts describes it, plus its pictures.
@@ -60,9 +61,13 @@ export async function importWorld(store: CodexStore, file: Blob): Promise<Import
       missingImages++
     }
   }
-  const entries = world.entries.map(({ imageId, avatarId, ...entry }) => {
-    const [art, avatar] = [imageId && ids.get(imageId), avatarId && ids.get(avatarId)]
-    return { ...entry, ...(art && { imageId: art }), ...(avatar && { avatarId: avatar }) }
+  const entries = world.entries.map(({ imageId, art, avatarId, ...entry }) => {
+    const versions = artOf({ imageId, art }).flatMap((v) => {
+      const id = ids.get(v.imageId)
+      return id ? [{ ...v, imageId: id }] : []
+    })
+    const avatar = avatarId && ids.get(avatarId)
+    return { ...entry, ...withArt(versions, imageId && ids.get(imageId)), ...(avatar && { avatarId: avatar }) }
   })
   await addBeside(store, { ...world, id: crypto.randomUUID(), entries })
   return { dropped, missingImages }
