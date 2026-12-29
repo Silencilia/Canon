@@ -40,3 +40,20 @@ export function moveArt(entry: Art, imageId: string, to: string) {
   const [from, at] = [imageId, to].map((id) => versions.findIndex((v) => v.imageId === id))
   return withArt(from < 0 || at < 0 ? versions : versions.toSpliced(from, 1).toSpliced(at, 0, versions[from]), primaryArt(entry))
 }
+
+/** The most pictures that a place shows large. */
+export const LARGE = 2
+
+/** The pictures of a place. The first ones are shown large, and the primary one leads. */
+export function boardOf(entry: Art): ArtVersion[] {
+  const primary = primaryArt(entry)
+  return artOf(entry).toSorted((a, b) => Number(b.imageId === primary) - Number(a.imageId === primary))
+}
+
+/** Lets two pictures of a place trade places, so that no other one moves. */
+export function swapArt(entry: Art, imageId: string, by: string) {
+  const versions = boardOf(entry)
+  const [a, b] = [imageId, by].map((id) => versions.findIndex((v) => v.imageId === id))
+  const next = a < 0 || b < 0 ? versions : versions.with(a, versions[b]).with(b, versions[a])
+  return withArt(next, next[0]?.imageId)
+}

@@ -35,4 +35,4 @@ export function t(words: string, values: Record<string, string | number> = {}, l
 }
 
 /** The name of a type, class or relation. The ones every world starts with are known in Chinese, and any other is the user's own. */
-export const known = (name: string): string => (current === 'zh' ? (BUILT_IN[name] ?? name) : name)
+export const known = (name: string, lang = current): string => (lang === 'zh' ? (BUILT_IN[name] ?? name) : name)

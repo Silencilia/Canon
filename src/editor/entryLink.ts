@@ -21,6 +21,8 @@ export const EntryLink = Node.create<{ store: CodexStore; lang: Lang }>({
       id: { default: null, parseHTML: (el) => el.getAttribute('data-entry-id'), renderHTML: (a) => ({ 'data-entry-id': a.id }) },
       label: { default: '', parseHTML: (el) => el.getAttribute('data-label') ?? el.textContent, renderHTML: (a) => ({ 'data-label': a.label }) },
       follow: { default: false, parseHTML: (el) => el.hasAttribute('data-follow'), renderHTML: (a) => (a.follow ? { 'data-follow': '' } : {}) },
+      /** In the description of a place, which of the entry's groups there this stands for. */
+      group: { default: null, parseHTML: (el) => el.getAttribute('data-group'), renderHTML: (a) => (a.group ? { 'data-group': a.group } : {}) },
     }
   },
 

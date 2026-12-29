@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fromMarkup, linksIn, toMarkup } from '../src/ai/markup'
 import { fieldsToFill, prepare, promptFor, translate } from '../src/ai/translate'
+import { summarize } from '../src/ai/summarize'
 import { cloudAi, type AiService } from '../src/ai/service'
 import type { Repository } from '../src/data/repository'
 import { blankWorld } from '../src/data/sample'
@@ -31,7 +32,36 @@ const go = (s: CodexStore) => translate(s, duel, 'en', 'zh', undefined, () => {}
 
 const GOOD = ['决斗', '卢西恩败北。', '随后，<x2>卢西恩</x2><b>拔剑</b>指向<x3>诺克提斯</x3>，&amp; 倒下了。', '血 &lt; 酒']
 
+describe('summarizing', () => {
+  it('writes one line from the text, which can be undone', async () => {
+    const asked: string[] = []
+    const s = store(async (system, prompt) => (asked.push(system, prompt), [' 决斗中\n卢西恩落败。 ']))
+    await summarize(s, 'duel', 'zh', undefined)
+    expect(asked[0]).toContain('Simplified Chinese')
+    expect(asked[1]).toContain('- Blood &lt; wine')
+    expect(asked[1]).not.toContain('Lucien loses.')
+    expect(s.get('duel')!.texts.zh!.summary).toBe('决斗中 卢西恩落败。')
+    expect(s.get('duel')!.texts.en).toBe(DUEL.texts.en)
+    s.undoLast()
+    expect(s.get('duel')).toBe(DUEL)
+  })
+  it('leaves a summary alone that was written in the meantime', async () => {
+    const s = store(async () => {
+      s.write('entries', 'duel', { summary: '我写的' })
+      return ['别的']
+    })
+    await expect(summarize(s, 'duel', 'zh', undefined)).rejects.toThrow('in the meantime')
+    expect(s.get('duel')!.texts.zh!.summary).toBe('我写的')
+  })
+})
+
 describe('translating', () => {
+  it('keeps which group of a place each link stands for', async () => {
+    const body = doc(p(link('lucien', 'Lucien'), text(' and '), { type: 'entryLink', attrs: { ...link('lucien', 'Lucien').attrs, group: '2' } }))
+    const s = store(async () => ['<x2>卢西恩</x2>和<x2>卢西恩</x2>'], { ...world(), entries: [LUCIEN, { id: 'duel', typeId: 'location', aliases: [], texts: { en: { title: '', summary: '', body } } }] })
+    await go(s)
+    expect(s.get('duel')!.texts.zh!.body!.content![0].content!.filter((n) => n.type === 'entryLink').map((n) => n.attrs!.group)).toEqual([undefined, '2'])
+  })
   it('shows the model every name of the entries that are linked or mentioned', () => {
     const s = store(async () => [])
     const job = prepare(s.world, s.index, [{ target: duel, fields: ['title', 'summary', 'body'] }], 'en', 'zh')

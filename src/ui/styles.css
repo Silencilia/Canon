@@ -162,6 +162,39 @@ input.title, textarea.summary { padding-left: 8px; margin-left: -9px; width: cal
 .names form input, .names form select { border-color: var(--line-strong); }
 textarea.summary { display: block; resize: none; field-sizing: content; margin-top: 12px; font: 300 italic 17px/1.5 var(--book); }
 textarea.summary:lang(zh) { font-style: normal; }
+.summary-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 14px; margin-top: 12px; }
+.summary-field > textarea.summary { margin-top: 0; }
+.summary-field > :is(button, .quiet) { margin-top: 4px; font-size: 12.5px; }
+.summary-field > p { grid-column: 1 / -1; margin-top: 6px; font-size: 12.5px; }
+
+/* A place is a design board: its pictures across the page, then the description beside who and what is in it. */
+.entry.place { grid-template-columns: minmax(0, 1fr) 300px; gap: 0 48px; max-width: 1240px; }
+.place-head { grid-column: 1 / -1; min-width: 0; }
+.board { margin: 22px 0 8px; }
+.large-art { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
+.large-art[data-count='1'] { grid-template-columns: minmax(0, 1fr) 190px; }
+.large-art figure { margin: 0; }
+.large-art figure.over .picture { box-shadow: 0 0 0 2px var(--accent); }
+.large-art .image-actions { bottom: 34px; }
+.large-art figcaption { margin-top: 5px; font-size: 12.5px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Neither view may lose its edges, whatever shape it has. */
+.large-art .picture img { object-fit: contain; }
+.large-art .picture.empty { height: 100%; min-height: 150px; }
+.board .versions { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.place .entry-side { padding-top: 22px; }
+.staging { margin-bottom: 24px; }
+.staged { padding: 8px 0 9px; border-top: 1px solid var(--line); }
+.staged-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.staged-group { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.staged-group select { flex: 1; border-color: var(--line-strong); }
+.staged-group input[type='number'] { width: 58px; border-color: var(--line-strong); }
+.staged-group .remove { display: grid; border: 0; padding: 4px; color: var(--quiet); }
+.staged > .text { margin-top: 6px; }
+.mentions { display: grid; gap: 7px; margin-top: 9px; padding: 9px 10px; border-radius: 6px; background: var(--panel); font-size: 12.5px; }
+.mentions label { display: grid; gap: 3px; }
+.mentions b { font-weight: 600; color: var(--accent); }
+.mentions select { border-color: var(--line-strong); background: var(--raised); }
+.earlier summary { cursor: pointer; font-size: 12.5px; color: var(--quiet); margin-bottom: 10px; }
 
 /* The forms of a character, one at a time. */
 .add-feature { margin-top: 14px; }
@@ -186,6 +219,7 @@ textarea.summary:lang(zh) { font-style: normal; }
 .form-fields :is(.mainWeapon, .secondWeapon, .apparel, .accessory) { grid-column: span 6; }
 .form-fields input[type='number'] { appearance: textfield; }
 @media (max-width: 560px) {
+  .large-art, .large-art[data-count='1'] { grid-template-columns: minmax(0, 1fr); }
   .form-fields label { grid-column: span 6; }
   .form-fields :is(.mainWeapon, .secondWeapon, .apparel, .accessory) { grid-column: 1 / -1; }
 }
@@ -228,7 +262,7 @@ textarea.summary:lang(zh) { font-style: normal; }
 .primary-art:hover .image-actions, .image-actions:focus-within { opacity: 1; }
 .image-actions button { background: var(--raised); font-size: 12px; padding: 2px 9px; }
 .title-line { display: flex; align-items: center; gap: 14px; }
-.entry-main .title-line { margin: 8px 0; }
+:is(.entry-main, .place-head) .title-line { margin: 8px 0; }
 .title-line > input { flex: 1; min-width: 0; }
 /* An avatar is a circle before the name, ringed in the colour of the class. */
 .avatar { display: inline-block; flex: none; width: 18px; height: 18px; margin: 0 6px 0 1px; border-radius: 50%; object-fit: cover; vertical-align: -4px; background: var(--panel); box-shadow: 0 0 0 1px var(--type); }
@@ -637,7 +671,8 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .notices p { display: flex; gap: 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 9px 16px; }
 
 @media (max-width: 1180px) {
-  .entry { grid-template-columns: minmax(0, 1fr); gap: 0; max-width: 680px; }
+  .entry, .entry.place { grid-template-columns: minmax(0, 1fr); gap: 0; max-width: 680px; }
+  .entry.place { max-width: 900px; }
   .entry-side { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 24px; }
   .entry-side .entry-image { max-width: 268px; }
   .page { padding-inline: 30px; }

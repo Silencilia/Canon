@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { formName, formText, moveForm, SEXES, sexName, shownWord, withForms, withWord, WORD_FIELDS, wordIn, wordLabel } from '../data/forms'
+import { formName, moveForm, SEXES, sexName, shownWord, withForms, withWord, WORD_FIELDS, wordIn, wordLabel } from '../data/forms'
 import type { Entry, Form, FormWords } from '../data/types'
 import { t } from '../i18n'
 import { useCanon } from './context'
 import { useReorder } from './useReorder'
 
+/** A form that is no longer there gives way to the first, and comes back into view if its deletion is undone. */
+export const openForm = (entry: Entry, openId: string | undefined): Form | undefined => entry.forms?.find((f) => f.id === openId) ?? entry.forms?.[0]
+
 /** What a character looks like and carries, once for each form they take. Every field is optional. */
-export function Feature({ entry }: { entry: Entry }) {
+export function Feature({ entry, openId, onOpen }: { entry: Entry; openId: string | undefined; onOpen(id: string): void }) {
   const { store, lang } = useCanon()
   const forms = entry.forms ?? []
-  const [openId, setOpenId] = useState<string>()
   const [naming, setNaming] = useState(false)
   const title = useRef<HTMLInputElement>(null)
-  // A form that is no longer there gives way to the first, and comes back into view if its deletion is undone.
-  const at = Math.max(0, forms.findIndex((f) => f.id === openId))
-  const form = forms[at] as Form | undefined
+  const form = openForm(entry, openId)
+  const at = form ? forms.indexOf(form) : 0
   const { target, drag } = useReorder('application/x-canon-form', (id, to) => store.updateEntry(entry.id, withForms(moveForm(forms, id, to))))
 
   useEffect(() => {
@@ -26,7 +27,7 @@ export function Feature({ entry }: { entry: Entry }) {
   const add = () => {
     const id = crypto.randomUUID()
     store.updateEntry(entry.id, withForms([...forms, { id, texts: {} }]))
-    setOpenId(id)
+    onOpen(id)
     setNaming(true)
   }
   if (!form) return <button className="text add-feature" onClick={add}>{t('Add features')}</button>
@@ -51,13 +52,10 @@ export function Feature({ entry }: { entry: Entry }) {
   })
   return (
     <section className="feature" aria-label={t('Feature')}>
-      <h3>
-        {t('Feature')}
-        <CopyButton key={`${form.id}-${lang}`} text={() => formText(entry, form, lang)} />
-      </h3>
+      <h3>{t('Feature')}</h3>
       <div className="forms" role="group" aria-label={t('Forms')}>
         {forms.map((f, i) => (
-          <button key={f.id} className={target === f.id ? 'over' : undefined} aria-pressed={f === form} onClick={() => setOpenId(f.id)} {...drag(f.id)}>
+          <button key={f.id} className={target === f.id ? 'over' : undefined} aria-pressed={f === form} onClick={() => onOpen(f.id)} {...drag(f.id)}>
             {formName(f, i, lang)}
           </button>
         ))}
@@ -84,40 +82,4 @@ export function Feature({ entry }: { entry: Entry }) {
       </button>
     </section>
   )
-}
-
-function CopyButton({ text }: { text: () => string }) {
-  const [result, setResult] = useState<'copied' | 'failed'>()
-  useEffect(() => {
-    if (result !== 'copied') return
-    const timer = setTimeout(() => setResult(undefined), 2000)
-    return () => clearTimeout(timer)
-  }, [result])
-  const copy = async () => {
-    setResult((await copyText(text())) ? 'copied' : 'failed')
-  }
-  return (
-    <span className="copy" role="status">
-      {result === 'failed' && <span className="error">{t('The browser did not allow copying.')}</span>}
-      <button onClick={() => void copy()}>{result === 'copied' ? t('Copied') : t('Copy as text')}</button>
-    </span>
-  )
-}
-
-/** Some browsers keep the clipboard from a page opened as a file, but still copy what is selected on it. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    const focused = document.activeElement as HTMLElement | null
-    const area = document.body.appendChild(document.createElement('textarea'))
-    area.value = text
-    area.style.position = 'fixed'
-    area.select()
-    const copied = document.execCommand('copy')
-    area.remove()
-    focused?.focus()
-    return copied
-  }
 }

@@ -11,6 +11,8 @@ export type ClassId = (typeof CLASS_IDS)[number]
 
 /** Classes that are things in the world. Events are what happens to them. */
 export const ENTITY_CLASSES: ClassId[] = ['character', 'place', 'group', 'artifact', 'idea']
+/** The ones on the entries page. Places and events have pages of their own. */
+export const ENTRY_CLASSES: ClassId[] = ENTITY_CLASSES.filter((c) => c !== 'place')
 
 interface ClassDef {
   name: string
@@ -28,7 +30,7 @@ interface ClassDef {
 
 export const CLASSES: Record<ClassId, ClassDef> = {
   character: { name: 'Characters', singular: 'character', acts: true, actedOn: true, holdsMembers: false, dates: ['Born', 'Died'], about: 'Individuals who can act and be acted upon.' },
-  place: { name: 'Places', singular: 'place', acts: false, actedOn: true, holdsMembers: false, dates: ['Built', 'Lost'], about: 'Can be acted upon, but cannot act.' },
+  place: { name: 'Places', singular: 'place', acts: false, actedOn: true, holdsMembers: false, dates: ['Built', 'Lost'], about: 'The stages where scenes and events happen.' },
   group: { name: 'Groups', singular: 'group', acts: true, actedOn: true, holdsMembers: true, dates: ['Formed', 'Ended'], about: 'Act as one, and have members.' },
   artifact: { name: 'Artifacts', singular: 'artifact', acts: false, actedOn: true, holdsMembers: false, dates: ['Made', 'Lost'], about: 'Things that can be made, owned and used.' },
   idea: { name: 'Ideas', singular: 'idea', acts: false, actedOn: false, holdsMembers: false, dates: ['Begins', 'Ends'], about: 'Never act. Other entries refer to them.' },

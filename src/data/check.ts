@@ -6,7 +6,7 @@ import type { Calendar, Precision, WorldDate } from './dates'
 import { blankWorld } from './sample'
 import { CLASS_IDS, defaultTypes, NOTE, type ClassId } from './taxonomy'
 import { LANGS, type Texts } from './text'
-import type { Alias, ArtVersion, Entry, Folder, Form, Moment, SceneStatus, World } from './types'
+import type { Alias, ArtVersion, Entry, Folder, Form, Moment, SceneStatus, StagedGroup, World } from './types'
 
 /**
  * Makes sure that a file someone chose is a whole world before it is saved. It may have
@@ -180,6 +180,15 @@ export function checked(file: World): { world: World; dropped: number } {
     })
     return found.length ? withForms(found) : {}
   }
+  const stagedGroups = (value: unknown): StagedGroup[] => {
+    const seen = new Set<string>()
+    return (Array.isArray(value) ? value : []).flatMap((g: unknown): StagedGroup[] => {
+      if (!isObject(g) || typeof g.id !== 'string' || !g.id || seen.has(g.id)) return []
+      seen.add(g.id)
+      const count = g.count === 'plural' || (Number.isInteger(g.count) && (g.count as number) > 0) ? (g.count as StagedGroup['count']) : undefined
+      return [{ id: g.id, ...(typeof g.formId === 'string' && { formId: g.formId }), ...(count && { count }) }]
+    })
+  }
   const entries = list('entries', (e, id, where): Entry => {
     const typeId = e.typeId === NOTE ? NOTE : (type(e.typeId) ?? types.find((x) => x.classId === 'idea')!.id)
     const event = types.find((x) => x.id === typeId)?.classId === 'event'
@@ -196,6 +205,8 @@ export function checked(file: World): { world: World; dropped: number } {
       ...(folderId && { folderId }),
       ...(isNumber(e.order) && { order: e.order }),
       ...(e.unique === true && { unique: true }),
+      ...(e.generic === true && { generic: true }),
+      ...(isObject(e.staged) && { staged: Object.fromEntries(Object.entries(e.staged).map(([id, groups]) => [id, stagedGroups(groups)])) }),
       ...(start && { start }),
       ...(end && { end }),
       ...((event || Array.isArray(e.involved)) && { involved: strings(e.involved) }),
@@ -203,6 +214,12 @@ export function checked(file: World): { world: World; dropped: number } {
   })
   const entry = oneOf(entries)
   for (const e of entries) if (e.involved) e.involved = manyOf(entry, e.involved)
+  for (const e of entries) {
+    if (!e.staged) continue
+    const staged = Object.entries(e.staged).filter(([id, groups]) => entry(id) !== undefined && groups.length)
+    if (staged.length) e.staged = Object.fromEntries(staged)
+    else delete e.staged
+  }
 
   const relationFamilies = list('relationFamilies', (f, id, where) => ({ id, name: text(f.name, where), colour: Number.isInteger(f.colour) && (f.colour as number) >= 1 && (f.colour as number) <= 8 ? (f.colour as number) : 8 }))
   if (!relationFamilies.length) relationFamilies.push(...blank.relationFamilies)

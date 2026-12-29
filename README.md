@@ -1,6 +1,6 @@
 # Canon
 
-A codex for worldbuilding, with connected systems: entries, events, a timeline, a relations map and the story. Worlds can be written in English and Chinese side by side.
+A codex for worldbuilding, with connected systems: entries, places, events, a timeline, a relations map and the story. Worlds can be written in English and Chinese side by side.
 
 Run it with Node.js 22 or later:
 
@@ -25,13 +25,16 @@ Classes are fixed, because each one behaves differently. Types belong to the wor
 | Artifacts | | yes | | Item, Equipment, Mech |
 | Ideas | | | | Concept, Technology and system, Religion |
 
-Events stand apart. They have a time and join the entries that take part. Relation types say which classes may stand on each side, and are also part of the world.
+Places and events have tabs of their own. A place is a stage set, described below. An event has a time and joins the entries that take part.
+
+A character or artifact is either unique or generic, like a foot soldier or an iron sword. Characters start out unique and artifacts generic. Only unique ones are on the relations map, and only generic ones can be in a place several times. Relation types say which classes may stand on each side, and are also part of the world.
 
 ## Writing and linking
 
 - The bar above a text makes headings, subheadings, bold, italic, lists and quotations. Hovering over a button shows its keys. Markdown works too while typing: `# `, `- `, `1. `, `> `, `**bold**` and `*italic*`. Texts are stored as the editor's own JSON, not as Markdown.
 - Stored names are offered as they are typed, and Tab links them. `@` searches every entry.
 - To make an entry or event without leaving the text, type `@` and its new name and choose what it is. Or select words that are already there, then right-click them or press Ctrl+K (⌘K on a Mac). Either way the words become a link, and one **Undo** takes back both the entry and the link.
+- **Summarize**, beside a summary, has your own AI write it in one line from the text and features below it. It can be undone.
 - A dashed link, or a dashed circle in a list, stands for something that is still only a name. It goes away once a summary or text is written, in either language.
 
 ## The timeline
@@ -61,7 +64,15 @@ An entry can have two pictures, and each is set on its own:
 
 - **Feature**, under a character's summary, holds what an artist needs: sex, age, height, weight, colors of eyes, hair and skin, personality, weapons, apparel, accessory and anything else. All of it is optional.
 - A character can have several forms, such as a childhood or a time in exile, each with a title. Dragging the titles changes their order.
-- **Copy as text** copies the form on the screen as plain text, in the language being written in. What is blank in that language is copied from the other one, and what is blank in both is left out.
+- **Copy text**, at the top of the page, copies the character as an artist or an image model needs it: name, summary, the form on the screen, description and features. It is in the language being written in. What is blank in that language is copied from the other one, and what is blank in both is left out.
+
+## Places
+
+- A place shows up to two pictures large, such as a human view and a top-down view, and any others below them. Dragging one picture onto another trades their places.
+- **Involved characters** and **Items** are whatever the description links to, so linking is the way to add one. Each character has a form there. A generic one also has a number, or is plural, and can be there in several forms at once. Then each of its links can say which of them it means.
+- Scenes set in the place, and events that involve it, are listed beside the text.
+- **Copy text** makes one prompt of the place. With **Include characters** and **Include items**, each of those follows in full, and numbers in brackets in the description show who is doing what.
+- Places have no dates or relations of their own. Ones from before places had a tab are kept, and stand under **Earlier dates and relations** until they are removed.
 
 ## Two languages
 
@@ -78,7 +89,7 @@ Without any setup, worlds stay in the browser, separately for each address the a
 To keep them in Supabase:
 
 1. Run the SQL in `supabase/migrations` on the project, in order.
-2. Deploy the function that talks to AI providers: `supabase functions deploy ai`. Everything but translation works without it.
+2. Deploy the function that talks to AI providers: `supabase functions deploy ai`. Everything but translation and summaries works without it.
 3. Copy `.env.example` to `.env.local` and fill in the project's address and publishable key. On Vercel, set the same two variables.
 
 The app then asks for a sign-in, and each account sees only its own worlds.
@@ -93,7 +104,7 @@ The file is a world as `src/data/types.ts` describes it, plus `images`, which ho
 
 ### AI keys
 
-A key is typed in once, sent to the `ai` function, checked with its provider and encrypted in Supabase Vault. It never comes back: the app only learns its last four characters. No signed-in person can read the table or the vault, the function sends a key only to its own provider's fixed address, and nothing is logged. The one-file version without Supabase has no safe place for a key, so it has no translation.
+A key is typed in once, sent to the `ai` function, checked with its provider and encrypted in Supabase Vault. It never comes back: the app only learns its last four characters. No signed-in person can read the table or the vault, the function sends a key only to its own provider's fixed address, and nothing is logged. The one-file version without Supabase has no safe place for a key, so it has no translation or summaries.
 
 ## Where things are
 
@@ -101,11 +112,12 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/derive.ts` works out what the systems tell each other. None of that is stored.
 - `src/data/dates.ts` reads, compares and converts dates between the world's own calendars.
 - `src/data/art.ts` reads and changes the versions of an entry's concept art.
-- `src/data/forms.ts` reads and changes the forms of a character, and writes one as plain text.
+- `src/data/forms.ts` reads and changes the forms of a character.
+- `src/data/staging.ts` works out who and what is in a place, and `copy.ts` writes characters and places as text to hand over.
 - `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
-- `src/ai` prepares a text for translation and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
+- `src/ai` prepares a text for translation or a summary and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
 - `src/editor` holds the text editor, the bar above it, the dropdown and the link itself. `options.ts` decides what the dropdown offers.
 - `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.

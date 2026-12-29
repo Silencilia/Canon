@@ -1,7 +1,7 @@
 import { known, t } from '../i18n'
 import { useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { CLASSES, type ClassId, type EntryTypeDef } from '../data/taxonomy'
-import { allNames, inListOrder, isNote, type Entry, type Folder } from '../data/types'
+import { allNames, classOf, inListOrder, isNote, isParticular, type Entry, type Folder } from '../data/types'
 import { foldersWithin } from '../data/store'
 import { fold } from '../linking/match'
 import { useCanon, usePreference } from './context'
@@ -30,7 +30,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
   const visible = useMemo(() => {
     const mine = new Set(world.types.filter((t) => classes.includes(t.classId)).map((t) => t.id))
     return world.entries
-      .filter((e) => (mine.has(e.typeId) || (isNote(e) && !classes.includes('event'))) && (!q || allNames(e).some((n) => fold(n.text).includes(q))))
+      .filter((e) => (mine.has(e.typeId) || (isNote(e) && classes.includes('character'))) && (!q || allNames(e).some((n) => fold(n.text).includes(q))))
       .sort(inListOrder(lang))
   }, [world.entries, world.types, classes, q, lang])
 
@@ -196,7 +196,8 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
       <Avatar entry={entry} />
       <Name of={entry} />
       {!isNote(entry) && <UnwrittenMark entry={entry} />}
-      {entry.unique && <small title={t('One of a kind')}>{t('unique')}</small>}
+      {classOf(world, entry) === 'artifact' && isParticular(world, entry) && <small title={t('One of a kind')}>{t('unique')}</small>}
+      {classOf(world, entry) === 'character' && !isParticular(world, entry) && <small title={t('One of many')}>{t('generic')}</small>}
     </button>
   )
 
@@ -334,7 +335,7 @@ export function EntryTree({ currentId, classes }: { currentId?: string; classes:
 
   return (
     <>
-      <input type="search" placeholder={classes.includes('event') ? t('Find an event') : t('Find an entry')} aria-label={t('Find')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <input type="search" placeholder={classes.includes('event') ? t('Find an event') : classes.includes('place') ? t('Find a place') : t('Find an entry')} aria-label={t('Find')} value={filter} onChange={(e) => setFilter(e.target.value)} />
       {visible.filter(isNote).map(row)}
       {classes.map((classId) => {
         const mine = types.filter((t) => t.classId === classId)

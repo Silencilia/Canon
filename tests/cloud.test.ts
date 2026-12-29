@@ -200,6 +200,24 @@ describe('the database', () => {
     expect((await repository.load(world.id)).entries.find((e) => e.id === 'casimir')).not.toHaveProperty('forms')
   })
 
+  it('lets in a copy from before places had a board, which can’t clear it', async () => {
+    const world = sampleWorld()
+    const repository = cloudRepository(client(ANN), ANN)
+    await repository.save(world)
+    const { rpc } = client(ANN)
+    const { data } = await rpc('load_world', { p_id: world.id, p_format: 7 })
+    const rows = (data as { entries: Record<string, unknown>[] }).entries.filter((e) => e.id === 'cutter' || e.id === 'shelf')
+    // A copy that knows nothing of the new columns can change these two, and make another.
+    const upsert = [...rows.map(({ is_generic: _, staged: __, ...row }) => ({ ...row, image_id: 'new' })), { ...rows[0], id: 'later', is_generic: undefined, staged: undefined }]
+    const args = { p_id: world.id, p_name: 'x', p_positions: {}, p_revision: (data as { revision: number }).revision, p_format: 7 }
+    expect((await rpc('save_world', { ...args, p_changes: { entries: { upsert, delete: [] } } })).error).toBeNull()
+    const now = (await repository.load(world.id)).entries
+    const find = (id: string) => now.find((e) => e.id === id)
+    expect(find('cutter')).toMatchObject({ imageId: 'new', generic: true })
+    expect(find('shelf')).toMatchObject({ imageId: 'new', staged: world.entries.find((e) => e.id === 'shelf')!.staged })
+    expect(find('later')).not.toHaveProperty('generic')
+  })
+
   it('lets in a copy from before avatars, which can’t clear one', async () => {
     const world = lanternCoast()
     const store = new CodexStore(cloudRepository(client(ANN), ANN), world)

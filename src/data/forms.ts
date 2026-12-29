@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { LANGS, type Lang } from './text'
-import { mainName, type Entry, type Form, type FormWords } from './types'
+import type { Entry, Form, FormWords } from './types'
 
 /** The colours of a character, which are short enough to share a paragraph with the measurements. */
 const COLOUR_FIELDS = ['eyes', 'hair', 'skin'] as const
@@ -48,12 +48,10 @@ export function moveForm(forms: Form[], id: string, to: string): Form[] {
   return from < 0 || at < 0 ? forms : forms.toSpliced(from, 1).toSpliced(at, 0, forms[from])
 }
 
-/** One form as plain text, to hand over to whoever draws the character. Fields that are blank are left out. */
-export function formText(entry: Entry, form: Form, lang: Lang): string {
+/** What one form says, as plain text for whoever draws the character. Fields that are blank are left out. */
+export function featureText(form: Form, lang: Lang): string {
   const line = (label: string, value: string | undefined) => (value?.trim() ? [t('{label}: {value}', { label, value: value.trim() }, lang)] : [])
   const words = (field: (typeof WORD_FIELDS)[number]) => line(wordLabel(field, lang), shownWord(form, lang, field))
-  const title = shownWord(form, lang, 'title').trim()
-  const name = mainName(entry, lang)
   const facts = [
     ...line(t('Sex', {}, lang), form.sex && sexName(form.sex, lang)),
     ...line(t('Age', {}, lang), form.age),
@@ -61,5 +59,5 @@ export function formText(entry: Entry, form: Form, lang: Lang): string {
     ...line(t('Weight', {}, lang), form.weight === undefined ? '' : `${form.weight} kg`),
     ...COLOUR_FIELDS.flatMap(words),
   ]
-  return [title ? t('{name} ({form})', { name, form: title }, lang) : name, facts.join('\n'), ...PARAGRAPH_FIELDS.flatMap(words)].filter(Boolean).join('\n\n')
+  return [facts.join('\n'), ...PARAGRAPH_FIELDS.flatMap(words)].filter(Boolean).join('\n\n')
 }

@@ -3,19 +3,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CodexStore } from '../data/store'
 import type { Lang } from '../data/text'
 import { classOf } from '../data/types'
-import { CanonContext, useCanon, usePlace, inWorld, WORLD_VIEWS, type View, type WorldView } from './context'
+import { CanonContext, useCanon, usePlace, inWorld, isPage, pageOf, WORLD_VIEWS, type PageView, type View, type WorldView } from './context'
 import { EntriesView, EventsView } from './EntriesView'
 import { Home } from './Home'
 import { Icon } from './Icon'
 import { LinkPreview } from './LinkPreview'
+import { PlacesView } from './PlacesView'
 import { RelationsView } from './RelationsView'
 import { SettingsView } from './SettingsView'
 import { StoryView } from './StoryView'
 import { TimelineView } from './TimelineView'
 import { WorldWindow } from './WorldWindow'
 
-const TITLES = { entries: 'Entries', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story', settings: 'Settings' }
-const SCREENS = { entries: EntriesView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView, settings: SettingsView, home: Home, 'home-settings': SettingsView }
+const TITLES = { entries: 'Entries', places: 'Places', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story', settings: 'Settings' }
+const SCREENS = { entries: EntriesView, places: PlacesView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView, settings: SettingsView, home: Home, 'home-settings': SettingsView }
 
 export function App({ store }: { store: CodexStore }) {
   const [place, go] = usePlace()
@@ -27,10 +28,9 @@ export function App({ store }: { store: CodexStore }) {
     return () => window.removeEventListener('pagehide', leave)
   }, [store])
 
-  // Events have a tab of their own, so a link to one from an entry moves there, and the other way round.
+  // Places and events have tabs of their own, so a link to one from an entry moves there, and the other way round.
   const shown = store.get(place.entryId)
-  const onPage = place.view === 'entries' || place.view === 'events'
-  const view: View = onPage && shown ? (classOf(store.world, shown) === 'event' ? 'events' : 'entries') : place.view
+  const view: View = isPage(place.view) && shown ? pageOf(classOf(store.world, shown)) : place.view
   const [language, setLanguage] = useState(appLang)
   useEffect(() => {
     document.documentElement.lang = language === 'zh' ? 'zh-Hans' : 'en'
@@ -85,13 +85,12 @@ function TopBar() {
 function Rail() {
   const { store, world, place, go } = useCanon()
   const [naming, setNaming] = useState(false)
-  // Coming back to entries or events returns to the last one open there.
-  const last = useRef<{ entries?: string; events?: string }>({})
-  if (place.view === 'entries' || place.view === 'events') last.current[place.view] = place.entryId
+  // Coming back to entries, places or events returns to the last one open there.
+  const last = useRef<Partial<Record<PageView, string>>>({})
+  if (isPage(place.view)) last.current[place.view] = place.entryId
   const open = (view: WorldView) => {
     const entry = store.get(place.entryId)
-    const kind = entry && (classOf(world, entry) === 'event' ? 'events' : 'entries')
-    const elsewhere = (view === 'entries' || view === 'events') && kind !== view
+    const elsewhere = isPage(view) && (!entry || pageOf(classOf(world, entry)) !== view)
     go(elsewhere ? { view, entryId: store.get(last.current[view])?.id } : { view })
   }
   const tab = (v: WorldView) => (

@@ -56,6 +56,8 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
       avatar_id: e.avatarId ?? null,
       forms: e.forms ?? null,
       is_unique: !!e.unique,
+      is_generic: !!e.generic,
+      staged: e.staged ?? null,
       starts: e.start ?? null,
       ends: e.end ?? null,
       involved: e.involved ?? null,
@@ -65,7 +67,7 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
       typeId: r.type_id ?? NOTE,
       texts: {},
       aliases: r.aliases,
-      ...some({ folderId: r.folder_id, order: r.sort_order, imageId: r.image_id, art: r.art, avatarId: r.avatar_id, forms: r.forms, unique: r.is_unique, start: r.starts, end: r.ends, involved: r.involved }),
+      ...some({ folderId: r.folder_id, order: r.sort_order, imageId: r.image_id, art: r.art, avatarId: r.avatar_id, forms: r.forms, unique: r.is_unique, generic: r.is_generic, staged: r.staged, start: r.starts, end: r.ends, involved: r.involved }),
     }),
   },
   relationFamilies: {

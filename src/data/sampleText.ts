@@ -4,7 +4,8 @@ import type { Form } from './types'
 /**
  * The words of the sample world. In a body, a blank line starts a new block, `# ` is a
  * heading, `- ` a list, `> ` a quotation, *stars* are italic and **two** are bold.
- * [Ona](ona) links to an entry, and [](ona) does so by its main name.
+ * [Ona](ona) links to an entry, and [](ona) does so by its main name. In a place,
+ * [cutters](cutter#2) stands for the second group of them there.
  */
 export interface Words {
   title: string
@@ -14,6 +15,22 @@ export interface Words {
 
 /** What the forms of a character say, under the character's id. */
 export const FORMS: Record<string, Form[]> = {
+  cutter: [
+    {
+      id: 'cutter-saw',
+      texts: {
+        en: { title: 'With a saw', mainWeapon: 'A two-handed ice saw as long as its owner.', apparel: 'Waxed coat, thick gloves, and boots wrapped in sacking.', accessory: 'A red rag on the left arm.' },
+        zh: { title: '持锯', mainWeapon: '与人等高的双手冰锯。', apparel: '打蜡外套、厚手套，靴子外裹着麻布。', accessory: '左臂系一条红布。' },
+      },
+    },
+    {
+      id: 'cutter-lamp',
+      texts: {
+        en: { title: 'With a lamp', mainWeapon: 'A hooded lamp on a pole.', apparel: 'A short jacket for climbing, and a rope around the waist.', accessory: 'A red rag on the left arm.' },
+        zh: { title: '提灯', mainWeapon: '挂在长杆上的带罩提灯。', apparel: '便于攀爬的短外套，腰间系着绳索。', accessory: '左臂系一条红布。' },
+      },
+    },
+  ],
   casimir: [
     {
       id: 'casimir-spare',
@@ -84,6 +101,7 @@ Three hundred years ago, a country froze in a single night with everyone in it. 
 - On **Relations**, turn secrets on and off. Then move the slider to before the winter and see who served whom.
 - Open [](claim) and change its start. The relations that begin with it move too.
 - In **Story**, open the scene called *Who knows the fever?* and see what Canon noticed about it.
+- On **Places**, open [](shelf). Everyone its description links to stands beside it, and **Copy text** takes them all along as one prompt.
 - Switch to 中文 above any page. Every text has its own Chinese version, except a few left blank for you to write or translate.
 - Type part of a name in the line below, such as Pel, and press Tab. Type @ to search every entry.
 
@@ -105,6 +123,7 @@ Canon also spots names that nobody has linked. This line mentions Ilka Moth in p
 - 在**关系**页打开和关闭秘密，再把滑块拖到寒冬之前，看看当时谁效力于谁。
 - 打开[](claim)，改一改开始日期。由它开始的关系也会跟着移动。
 - 在**故事**页打开《谁认得这种热病？》，看看 Canon 发现了什么。
+- 在**地点**页打开[](shelf)。描述中链接的每个人都会列在旁边，点击**复制文本**可以把他们一起复制成一段提示词。
 - 在任意页面上方切换到 English。每段文字都有各自独立的英文版本。有几处中文特意留空，供你书写或翻译。
 - 在下面一行输入名字的一部分，例如“格蕾”，然后按 Tab。输入 @ 可以搜索所有条目。
 
@@ -360,6 +379,18 @@ Doors in Askeford often have two names painted on them. In good streets they are
 阿斯克渡的门上常漆着两个名字。在和气的街上，两个名字并排写着。在不和气的街上，下面那个被刮掉了。`,
     },
   },
+  cutter: {
+    en: {
+      title: 'Ice cutter',
+      summary: 'Anyone who works the foot of the ice for the Wardens. The pay is good, and most last three winters.',
+      body: `Cutters wear what keeps out water, not what looks alike, so no two are dressed the same. All of them have a red rag tied to the left arm, to be found by if the wall comes down.`,
+    },
+    zh: {
+      title: '凿冰工',
+      summary: '在冰架脚下替融冰卫干活的人。报酬不错，多数人只干得了三个冬天。',
+      body: `凿冰工穿的是能挡水的衣服，不求一致，所以没有两个人打扮相同。但每个人左臂上都系着一条红布，万一冰墙塌了，好让人找到。`,
+    },
+  },
   drying: {
     en: {
       title: 'The Drying House',
@@ -394,12 +425,24 @@ The south wall is newer than the others. It was rebuilt after the [fire](fire).`
       summary: 'The edge of what is left of the winter. It moves north by a quarter of a mile each year.',
       body: `A blue wall eighty feet high, loud in the daytime and silent at night. The [Fourth Crew](crew) works its foot with saws and lamps. On clear mornings you can see a village in it, about two hundred yards back, with a woman at a well.
 
+# On a working morning
+
+- In front, four [cutters](cutter) saw a block free along a chalked line. Meltwater runs over their boots.
+- To the left, more [cutters](cutter#2) stand on ladders and hold their lamps against the ice, looking for shapes.
+- By the sledge on the right, [Greta Holm](greta) checks a crate of [](salts) and does not look up.
+
 They will reach her in the autumn.`,
     },
     zh: {
       title: '冰架',
       summary: '残存寒冬的边缘，每年向北退四分之一英里。',
       body: `一堵八十英尺高的蓝墙，白天轰响，夜里无声。[第四队](crew)提着灯和锯子在墙脚干活。晴朗的早晨，能看见冰里大约两百码深处有个村子，井边站着一个女人。
+
+# 开工的早晨
+
+- 前景：四名[凿冰工](cutter)沿着粉笔线锯下一块冰，融水漫过他们的靴子。
+- 左侧：另一些[凿冰工](cutter#2)站在梯子上，把提灯贴近冰面，寻找里面的影子。
+- 右侧的雪橇旁：[格蕾塔·霍尔姆](greta)正在清点一箱[暖盐](salts)，头也不抬。
 
 到秋天就能挖到她了。`,
     },

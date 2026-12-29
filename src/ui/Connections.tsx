@@ -20,10 +20,11 @@ export function Connections({ entry }: { entry: Entry }) {
   const scenes = scenesWith(world, entry.id)
   const mentions = mentionedIn(world, entry.id)
   const event = classOf(world, entry) === 'event'
+  const stage = classOf(world, entry) === 'place'
   return (
     <div className="connections">
       {place.view === 'relations' && <EntryTimeline entry={entry} />}
-      {!event && <Relations entry={entry} />}
+      {!event && !stage && <Relations entry={entry} />}
       {!event && <section>
         <h3>
           {t('Events')}
@@ -50,7 +51,7 @@ export function Connections({ entry }: { entry: Entry }) {
             <small>{number}</small>
           </button>
         ))}
-        {!scenes.length && <p className="quiet">{t('Not in the story yet. A scene appears here once it links to this entry.')}</p>}
+        {!scenes.length && <p className="quiet">{stage ? t('Not in the story yet. A scene appears here once it is set in this place or links to it.') : t('Not in the story yet. A scene appears here once it links to this entry.')}</p>}
       </section>
       {mentions.length > 0 && (
         <section>
@@ -66,7 +67,7 @@ export function Connections({ entry }: { entry: Entry }) {
   )
 }
 
-function Relations({ entry }: { entry: Entry }) {
+export function Relations({ entry }: { entry: Entry }) {
   const { store, world, go, asOf, lang } = useCanon()
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState<Side | null>(null)
