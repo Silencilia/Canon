@@ -10,8 +10,9 @@ import { inListOrder, titleOf } from './types'
 import type { Chapter, Entry, Folder, Moment, Relation, Scene, Storyline, World } from './types'
 
 /** What new things are called until the user names them, in the language they are made in. */
-export const NEW: Record<'entry' | 'event' | 'scene' | 'storyline', Record<Lang, string>> = {
+export const NEW: Record<'entry' | 'place' | 'event' | 'scene' | 'storyline', Record<Lang, string>> = {
   entry: { en: 'New entry', zh: '新条目' },
+  place: { en: 'New place', zh: '新地点' },
   event: { en: 'New event', zh: '新事件' },
   scene: { en: 'New scene', zh: '新场景' },
   storyline: { en: 'New storyline', zh: '新故事线' },
@@ -124,6 +125,12 @@ export class CodexStore {
     this.change((w) => ({ ...w, [key]: w[key].map((x) => (x.id === id ? { ...x, texts: withText(x.texts, lang, patch) } : x)) }))
   }
 
+  /** Replaces a body from outside its editor, which then loads the new one. */
+  replaceBody(id: string, body: Text['body'], lang: Lang) {
+    this.generation++
+    this.write('entries', id, { body }, lang)
+  }
+
   /** Several texts at once, as one step to undo. Editors that are open load the new text. */
   writeAll(texts: { target: { key: WrittenKey; id: string }; patch: Partial<Text> }[], lang: Lang, undoLabel: string) {
     this.generation++
@@ -158,7 +165,8 @@ export class CodexStore {
 
   /** An entry the user has not named yet. */
   createBlank(typeId: string, more: Patch<Entry> = {}): Entry {
-    const kind = this.world.types.find((x) => x.id === typeId)?.classId === 'event' ? 'event' : 'entry'
+    const classId = this.world.types.find((x) => x.id === typeId)?.classId
+    const kind = classId === 'event' || classId === 'place' ? classId : 'entry'
     const entry: Entry = { id: crypto.randomUUID(), typeId, texts: newTexts(this.lang, NEW[kind][this.lang]), aliases: [], ...more }
     this.add('entries', entry)
     return entry
@@ -179,10 +187,15 @@ export class CodexStore {
   deleteEntry(id: string, label: string) {
     this.change((w) => {
       const without = (ids: string[] | undefined) => ids?.filter((x) => x !== id)
+      const unstaged = (e: Entry): Entry => {
+        if (!e.staged?.[id]) return e
+        const { [id]: _, ...staged } = e.staged
+        return { ...e, staged: Object.keys(staged).length ? staged : undefined }
+      }
       const keepMoment = (m: Relation['start']) => (m && 'eventId' in m && m.eventId === id ? undefined : m)
       return {
         ...w,
-        entries: w.entries.filter((e) => e.id !== id).map((e) => (e.involved?.includes(id) ? { ...e, involved: without(e.involved) } : e)),
+        entries: w.entries.filter((e) => e.id !== id).map(unstaged).map((e) => (e.involved?.includes(id) ? { ...e, involved: without(e.involved) } : e)),
         relations: w.relations
           .filter((r) => r.from !== id && r.to !== id)
           .map((r) => ({ ...r, start: keepMoment(r.start), end: keepMoment(r.end) })),

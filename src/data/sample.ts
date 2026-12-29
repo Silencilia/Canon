@@ -58,10 +58,14 @@ const PLACES: Record<string, [x: number, y: number]> = {
 /** Reads the marks described in sampleText.ts. `named` turns the names in plain words into links. */
 function toBody(source: string, link: (id: string, label: string) => JSONContent, named: (words: string) => JSONContent[]): JSONContent {
   const inline = (line: string, marks?: { type: string }[]): JSONContent[] =>
-    line.split(/(\[[^\]]*\]\(\w[\w-]*\)|\*\*.+?\*\*|\*.+?\*)/).flatMap((part) => {
+    line.split(/(\[[^\]]*\]\(\w[\w-]*(?:#\w+)?\)|\*\*.+?\*\*|\*.+?\*)/).flatMap((part) => {
       if (!part) return []
       const linked = /^\[(.*)\]\((.+)\)$/.exec(part)
-      if (linked) return [link(linked[2], linked[1])]
+      if (linked) {
+        const [id, group] = linked[2].split('#')
+        const node = link(id, linked[1])
+        return [group ? { ...node, attrs: { ...node.attrs, group } } : node]
+      }
       const strong = /^\*\*(.+)\*\*$/.exec(part)
       if (strong) return inline(strong[1], [{ type: 'bold' }])
       const italic = /^\*(.+)\*$/.exec(part)
@@ -106,6 +110,7 @@ export function sampleWorld(): World {
     entry('sabine', 'human', ['Sabine', '萨宾'], { start: crown(271, about) }),
     entry('casimir', 'returned', ['Casimir', '卡西米尔'], { start: crown(288), forms: FORMS.casimir }),
     entry('dorrit', 'returned', ['Dorrit', '多丽特'], { start: crown(274) }),
+    entry('cutter', 'human', ['Cutters'], { generic: true, forms: FORMS.cutter, folderId: 'warden-people' }),
     entry('hush', 'deity', ['Hush']),
     entry('bracken', 'monster', ['The king’s hound', '国王的猎犬'], { start: crown(306, about) }),
     entry('tuppence', 'other-character', [], { start: crown(309) }),
@@ -113,7 +118,7 @@ export function sampleWorld(): World {
     entry('askeford', 'city', [], { start: crown(-300, { precision: 'century' }) }),
     entry('drying', 'building', ['Drying House'], { start: thaw(3) }),
     entry('orrery', 'building', [], { start: crown(201, { precision: 'decade' }) }),
-    entry('shelf', 'location'),
+    entry('shelf', 'location', [], { staged: { cutter: [{ id: '1', count: 4 }, { id: '2', formId: 'cutter-lamp', count: 'plural' }] } }),
 
     entry('wardens', 'organization', ['Thaw Wardens', 'Wardens'], { start: thaw(3) }),
     entry('crew', 'organization', ['Fourth Crew'], { start: thaw(14) }),

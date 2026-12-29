@@ -2,7 +2,7 @@ import { known, t } from '../i18n'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { isMutual, other, own, reads, sidesOf, widened, type Side } from '../data/relationKinds'
 import type { ClassId } from '../data/taxonomy'
-import { classOf, isParticular, mainName, type Entry, type Relation } from '../data/types'
+import { classOf, isParticular, mainName, withUnique, type Entry, type Relation } from '../data/types'
 import { useCanon } from './context'
 import type { Point } from './mapLayout'
 import { EntryPicker } from './pickers'
@@ -113,7 +113,7 @@ export function RelationPicker({ at, from, to, current, classes, onTarget, onPic
           classes={classes}
           exclude={exclude}
           onPick={(e) => {
-            if (!isParticular(store.snapshot(), e)) store.updateEntry(e.id, { unique: true })
+            if (!isParticular(store.snapshot(), e)) store.updateEntry(e.id, withUnique(store.snapshot(), e, true))
             onTarget(store.get(e.id)!)
           }}
         />

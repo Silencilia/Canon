@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { fieldsToFill, sourceFor, type Target } from '../ai/translate'
-import { dismissJob, jobKey, jobState, startJob, watchJobs } from '../ai/jobs'
-import type { SavedKey } from '../ai/service'
+import { dismissJob, jobKey, jobState, startJob, startSummary, summaryKey, watchJobs } from '../ai/jobs'
+import { canSummarize } from '../ai/summarize'
+import type { AiService, SavedKey } from '../ai/service'
+import type { Entry } from '../data/types'
 import type { WrittenKey } from '../data/store'
 import { isNew } from '../data/store'
 import { isBlank, LANGS, langFor, textIn, type Lang, type Written } from '../data/text'
@@ -33,6 +35,13 @@ export function WritingLanguage() {
       ))}
     </span>
   )
+}
+
+/** The key an AI job would use, or null when the user has none yet. Undefined when that can't be told, and the job itself will say why. */
+async function keyInUse(ai: AiService | undefined): Promise<SavedKey | null | undefined> {
+  if (!ai) return null
+  const keys = await ai.keys().catch(() => undefined)
+  return keys && (keys.find((k) => k.inUse) ?? null)
 }
 
 /** The language switch, with the button that translates from the other language into this one. */
@@ -67,11 +76,9 @@ export function WritingBar({ target }: { target: Target }) {
     dismissJob(key)
     setSure(null)
     setReady(true)
+    const used = await keyInUse(ai)
     // Without a key the answer is already known, and the way to add one is a click away.
-    if (!ai) return setReady(false)
-    const keys = await ai.keys().catch(() => null)
-    const used = keys?.find((k) => k.inUse)
-    if (keys && !used) return setReady(false)
+    if (used === null) return setReady(false)
     void startJob(store, target, from, lang, used && levelFor(used))
   }
   const settings = <button className="text" onClick={() => go({ view: 'settings' })}>{t('Open Settings')}</button>
@@ -144,18 +151,48 @@ export function TitleField({ of, in: key, label, className }: FieldProps) {
   )
 }
 
-export function SummaryField({ of, in: key, label, className }: FieldProps) {
-  const { store, lang } = useCanon()
+/** An entry's summary, with the button that has the user's AI write it from the rest of the entry. */
+export function SummaryField({ of }: { of: Entry }) {
+  const { store, lang, go } = useCanon()
+  const [ready, setReady] = useState(true)
+  const { ai } = store.repository
+  const key = summaryKey(of.id, lang)
+  const job = useSyncExternalStore(watchJobs, () => jobState(key))
+  const start = async () => {
+    dismissJob(key)
+    const used = await keyInUse(ai)
+    setReady(used !== null)
+    if (used !== null) void startSummary(store, of.id, lang, used && levelFor(used))
+  }
+  const settings = <button className="text" onClick={() => go({ view: 'settings' })}>{t('Open Settings')}</button>
   return (
-    <textarea
-      className={className}
-      aria-label={label}
-      lang={lang}
-      rows={1}
-      placeholder={textIn(of, langFor(of, lang, 'summary')).summary || t('A one-line summary, shown in link suggestions')}
-      value={textIn(of, lang).summary}
-      onChange={(e) => store.write(key, of.id, { summary: e.target.value })}
-    />
+    <div className="summary-field">
+      <textarea
+        className="summary"
+        aria-label={t('Summary')}
+        lang={lang}
+        rows={1}
+        placeholder={textIn(of, langFor(of, lang, 'summary')).summary || t('A one-line summary, shown in link suggestions')}
+        value={textIn(of, lang).summary}
+        onChange={(e) => store.write('entries', of.id, { summary: e.target.value })}
+      />
+      {job && 'progress' in job ? (
+        <span className="quiet" role="status">{t('Summarizing…')}</span>
+      ) : (
+        canSummarize(of) && <button title={t('Have your AI write one line from the text below')} onClick={() => void start()}>{t('Summarize')}</button>
+      )}
+      {!ready && (
+        <p role="status">
+          {ai ? t('Add a key for an AI provider in Settings first.') : t('Summaries need the online version of Canon.')} {settings}
+        </p>
+      )}
+      {job && 'error' in job && (
+        <p className="error" role="alert">
+          {job.error} {settings}{' '}
+          <button className="text" onClick={() => dismissJob(key)}>{t('Dismiss')}</button>
+        </p>
+      )}
+    </div>
   )
 }
 

@@ -47,6 +47,15 @@ export interface Form {
   texts: Partial<Record<Lang, FormWords>>
 }
 
+/** Some of the same kind in a place, all in the same form, such as three soldiers with spears. */
+export interface StagedGroup {
+  id: string
+  /** The first form, unless this says otherwise. */
+  formId?: string
+  /** One when it is not said, and 'plural' for more than one without saying how many. */
+  count?: number | 'plural'
+}
+
 /** The title is the entry's main name, which each language has its own of. */
 export interface Entry extends Written {
   id: string
@@ -67,6 +76,10 @@ export interface Entry extends Written {
   order?: number
   /** Artifacts only: there is just one of it in the world, like a named sword. */
   unique?: boolean
+  /** Characters only: it stands for many of its kind, like a foot soldier. Unlike an artifact, a character is unique unless this is set. */
+  generic?: boolean
+  /** Places only: how many of each thing that the description links to there are, and in which form. Read it with stagedIn. */
+  staged?: Record<string, StagedGroup[]>
   /** For an event, when it happens. For anything else, when it begins and ceases to exist. */
   start?: WorldDate
   end?: WorldDate
@@ -165,8 +178,15 @@ export const isNote = (entry: Entry) => entry.typeId === NOTE
 /** Has a name but no summary or text in any language, like something made in passing while writing about something else. */
 export const isUnwritten = (entry: Entry) => LANGS.every((lang) => isBlank(textIn(entry, lang).summary) && isBlank(textIn(entry, lang).body))
 
-/** Whether an entry stands for one particular thing. Only an artifact can be generic, like "iron sword". */
-export const isParticular = (world: World, entry: Entry) => classOf(world, entry) !== 'artifact' || !!entry.unique
+/** Whether an entry stands for one particular thing. Artifacts and characters can also be generic, like "iron sword" or "foot soldier". */
+export function isParticular(world: World, entry: Entry): boolean {
+  const classId = classOf(world, entry)
+  return classId === 'artifact' ? !!entry.unique : classId === 'character' ? !entry.generic : true
+}
+
+/** What to store to make an entry unique, or generic. */
+export const withUnique = (world: World, entry: Entry, unique: boolean): Pick<Entry, 'unique' | 'generic'> =>
+  classOf(world, entry) === 'character' ? { generic: !unique || undefined } : { unique: unique || undefined }
 
 /** The order of entries in one list: first those the user placed, then the rest by name. */
 export const inListOrder = (lang: Lang) => (a: Entry, b: Entry) =>

@@ -34,9 +34,11 @@ export function Peek({ entry }: { entry: Entry }) {
       <button className="text" onClick={() => go({ view: 'entries', entryId: entry.id })}>
         {t('Open the full entry')}
       </button>
-      <div className="fields">
-        <EntryFacts entry={entry} />
-      </div>
+      {classOf(world, entry) !== 'place' && (
+        <div className="fields">
+          <EntryFacts entry={entry} />
+        </div>
+      )}
       <Connections entry={entry} />
     </aside>
   )

@@ -1,13 +1,19 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { CodexStore } from '../data/store'
+import type { ClassId } from '../data/taxonomy'
 import { LANGS, type Lang } from '../data/text'
 
 /** The pages of the open world, which share its side bar. */
-export const WORLD_VIEWS = ['entries', 'events', 'timeline', 'relations', 'story', 'settings'] as const
+export const WORLD_VIEWS = ['entries', 'places', 'events', 'timeline', 'relations', 'story', 'settings'] as const
 /** The first page, and the settings opened from there. */
 const OUTER_VIEWS = ['home', 'home-settings'] as const
 export type WorldView = (typeof WORLD_VIEWS)[number]
 export type View = WorldView | (typeof OUTER_VIEWS)[number]
+/** The pages that show one entry whole. Which of them it is depends on the entry's class. */
+export const PAGE_VIEWS = ['entries', 'places', 'events'] as const
+export type PageView = (typeof PAGE_VIEWS)[number]
+export const isPage = (view: View): view is PageView => PAGE_VIEWS.some((v) => v === view)
+export const pageOf = (classId: ClassId | undefined): PageView => (classId === 'event' ? 'events' : classId === 'place' ? 'places' : 'entries')
 export const inWorld = (view: View): view is WorldView => WORLD_VIEWS.some((v) => v === view)
 
 /**

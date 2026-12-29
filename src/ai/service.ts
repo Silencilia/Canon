@@ -33,7 +33,7 @@ export interface AiService {
   use(provider: ProviderId, model: string): Promise<SavedKey[]>
   remove(provider: ProviderId): Promise<SavedKey[]>
   models(provider: ProviderId): Promise<Models>
-  /** Translates the numbered segments of a prompt, and answers with exactly that many. */
+  /** Has the model write the numbered segments that a prompt asks for, such as translations, and answers with exactly that many. */
   translate(system: string, prompt: string, count: number, level?: string): Promise<string[]>
 }
 
@@ -45,7 +45,7 @@ const problem = (code: unknown): string => {
     case 'no_key': return t('Add a key for an AI provider in Settings first.')
     case 'no_model': return t('The provider does not offer this model to your key. Choose another one in Settings.')
     case 'rate_limited': return t('The provider says you have reached a limit, or are out of credit. Check your account with them, or try again later.')
-    case 'refused': return t('The model declined to translate this text.')
+    case 'refused': return t('The model declined to work on this text.')
     case 'cut_off': return t('The model stopped before it was done. Try again, or choose another model in Settings.')
     case 'no_level': return t('This model does not accept this thinking level. Choose another one.')
     case 'no_format': return t('This model cannot answer in the form Canon needs. Choose another one in Settings.')
