@@ -16,7 +16,7 @@ function perShape<T>(find: (shape: Shape) => T): (shape: Shape) => T {
 export const pathOf = perShape(toPath)
 export const extent = perShape(boundsOf)
 
-export const GROUND_NAMES: Record<Ground, string> = { land: 'Plains', mountains: 'Mountains', hills: 'Hills', forest: 'Forest', marsh: 'Marsh', desert: 'Desert', snow: 'Snow', water: 'Lake or river' }
+export const GROUND_NAMES: Record<Ground, string> = { land: 'Plains', mountains: 'Mountains', hills: 'Hills', forest: 'Forest', marsh: 'Marsh', desert: 'Desert', snow: 'Snow', 'snowy-mountains': 'Snowy mountains', 'snowy-hills': 'Snowy hills', 'snowy-forest': 'Snowy forest', water: 'Lake or river' }
 
 export const PLACE_NAMES: Record<PlaceIcon, string> = {
   city: 'City', village: 'Village', fortress: 'Fortress', port: 'Port', building: 'Building', temple: 'Temple', ruins: 'Ruins',
@@ -60,9 +60,14 @@ interface Scatter {
   /** Leaves out some, in patches. */
   sparse?: number
 }
+const MOUNTAINS: Scatter = { gap: 27, margin: 5, edge: 0.55, full: 40, kinds: 3 }
+const HILLS: Scatter = { gap: 27, margin: 6, edge: 0.7, full: 30, kinds: 2 }
 const SCATTER: Partial<Record<Ground, Scatter>> = {
-  mountains: { gap: 27, margin: 5, edge: 0.55, full: 40, kinds: 3 },
-  hills: { gap: 27, margin: 6, edge: 0.7, full: 30, kinds: 2 },
+  mountains: MOUNTAINS,
+  hills: HILLS,
+  'snowy-mountains': MOUNTAINS,
+  'snowy-hills': HILLS,
+  'snowy-forest': { gap: 15, margin: 4, edge: 0.75, full: 22, kinds: 2 },
   forest: { gap: 10.5, margin: 3, edge: 0.75, full: 22, kinds: 3 },
   marsh: { gap: 25, margin: 5, kinds: 2, sparse: 0.25 },
   desert: { gap: 34, margin: 8, kinds: 2, sparse: 0.35 },
@@ -97,6 +102,8 @@ export function scattered(shape: Shape, { gap, margin, edge = 1, full = 1, kinds
   }
   return spots.sort((p, q) => p.y - q.y)
 }
+/** The same drawings as somewhere else, in the colors of snow. */
+const DRAWN: Partial<Record<Ground, Ground>> = { 'snowy-mountains': 'mountains', 'snowy-hills': 'hills' }
 const spotsOf = Object.fromEntries(Object.entries(SCATTER).map(([g, how]) => [g, perShape((shape) => scattered(shape, how))]))
 
 /** Each drawing once, which the map then repeats. */
@@ -145,6 +152,16 @@ function Drawings() {
         <path d="M0 4V7.5" />
         <path className="body" d="M0-10L3-4.5H2L4.8.5H3.6L6 4.5H-6L-3.6.5H-4.8L-2-4.5H-3z" />
         <path className="shade" d="M0-10L3-4.5H2L4.8.5H3.6L6 4.5H0C1.5 0 .8-5 0-10z" />
+      </g>
+      <g id="draw-snowy-forest-0">
+        <path d="M0 5V8" />
+        <path className="body" d="M0-11L5.8 5.5H-5.8z" />
+        <path className="snow" d="M0-11L2.7-3.3 1.1-4.4 0-2.8-1.3-4.3-2.7-3.3zM-3.3-1.6L-4.9 3-2.6 1.2-1.4 2.6-.6.2z" />
+      </g>
+      <g id="draw-snowy-forest-1">
+        <path d="M0 4.5V7.5" />
+        <path className="body" d="M0-8L5.2 5H-5.2z" />
+        <path className="snow" d="M0-8L2.4-2 .9-3 0-1.6-1.2-2.9-2.4-2zM3-.5L4.4 3 2.4 1.6 1.2 2.6.8.4z" />
       </g>
       <g id="draw-marsh-0"><path d="M-7 4H7M-3 1Q-4-3-6-4.5M0 1V-7M3 1Q4-3 6-4.5M-3 7.5H4" /></g>
       <g id="draw-marsh-1"><path d="M-9 2H-1M2 5H9M-5-1Q-5.5-3-7-4M-4-1V-6M-3-1Q-2.5-3-1-4M5 2V-3" /></g>
@@ -222,7 +239,7 @@ export const GroundLayer = memo(function GroundLayer({ map }: { map: WorldMap })
       <path className="coast" d={coast} />
       {GROUNDS.map((g) => map.ground[g] && spotsOf[g] && (
         <g key={g} className="drawings" data-ground={g}>
-          {spotsOf[g](map.ground[g]).map((p) => <use key={`${p.x} ${p.y}`} href={`#draw-${g}-${p.kind}`} transform={`translate(${p.x} ${p.y}) scale(${p.size})`} />)}
+          {spotsOf[g](map.ground[g]).map((p) => <use key={`${p.x} ${p.y}`} href={`#draw-${DRAWN[g] ?? g}-${p.kind}`} transform={`translate(${p.x} ${p.y}) scale(${p.size})`} />)}
         </g>
       ))}
     </g>

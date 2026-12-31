@@ -656,6 +656,9 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 [data-ground='marsh'] { --soil: light-dark(#dbe1cd, #313b35); }
 [data-ground='desert'] { --soil: light-dark(#f4e2b4, #4a412b); }
 [data-ground='snow'] { --soil: light-dark(#fbfcfb, #58636a); }
+[data-ground='snowy-mountains'] { --soil: light-dark(#e6edf0, #4c575d); }
+[data-ground='snowy-hills'] { --soil: light-dark(#f1f5f5, #535e64); }
+[data-ground='snowy-forest'] { --soil: light-dark(#dfe8e4, #46534f); }
 [data-ground='water'] { --soil: light-dark(#bad4da, #22363f); }
 .atlas-view { --ink: light-dark(#4a4034, #d8cfba); }
 .atlas-view[data-folded] { grid-template-columns: minmax(0, 1fr); }
@@ -687,9 +690,14 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .drawings[data-ground='desert'] use { stroke: light-dark(#c09a55, #b79a63); }
 .drawings[data-ground='snow'] use { stroke: light-dark(#a9bcc4, #93a6b0); }
 .drawings[data-ground='water'] use { stroke: light-dark(#85abb5, #55808e); }
-[id^='draw-mountains'] .body { fill: light-dark(#f7f1e3, #4d4a42); stroke: none; }
-[id^='draw-mountains'] .shade { fill: light-dark(#cfc2a9, #2f2d28); stroke: none; }
-[id^='draw-hills'] .body { fill: light-dark(#f3ebd2, #48473a); stroke: none; }
+[id^='draw-mountains'] .body { fill: var(--snowy-body, light-dark(#f7f1e3, #4d4a42)); stroke: none; }
+[id^='draw-mountains'] .shade { fill: var(--snowy-shade, light-dark(#cfc2a9, #2f2d28)); stroke: none; }
+[id^='draw-hills'] .body { fill: var(--snowy-body, light-dark(#f3ebd2, #48473a)); stroke: none; }
+[id^='draw-snowy-forest'] .body { fill: light-dark(#6f8c7c, #3a5147); }
+[id^='draw-snowy-forest'] .snow { fill: light-dark(#fff, #a9b7bd); stroke: none; }
+.drawings:is([data-ground='snowy-mountains'], [data-ground='snowy-hills']) { --snowy-body: light-dark(#fff, #8b989f); --snowy-shade: light-dark(#bccbd4, #56646c); }
+.drawings:is([data-ground='snowy-mountains'], [data-ground='snowy-hills']) use { stroke: light-dark(#566974, #1f282c); }
+.drawings[data-ground='snowy-forest'] use { stroke: light-dark(#455c51, #1c2723); stroke-width: 0.8; }
 [id^='draw-forest'] .body { fill: light-dark(#b9c89b, #42543c); }
 [id^='draw-forest'] .shade { stroke: none; }
 .drawings .fine, [id^='draw-'] .fine { stroke-width: 0.6; }
