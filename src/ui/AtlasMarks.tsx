@@ -16,7 +16,7 @@ function perShape<T>(find: (shape: Shape) => T): (shape: Shape) => T {
 export const pathOf = perShape(toPath)
 export const extent = perShape(boundsOf)
 
-export const GROUND_NAMES: Record<Ground, string> = { land: 'Plains', mountains: 'Mountains', hills: 'Hills', forest: 'Forest', marsh: 'Marsh', desert: 'Desert', snow: 'Snow', 'snowy-mountains': 'Snowy mountains', 'snowy-hills': 'Snowy hills', 'snowy-forest': 'Snowy forest', water: 'Lake or river' }
+export const GROUND_NAMES: Record<Ground, string> = { land: 'Plains', grass: 'Grassland', mountains: 'Mountains', hills: 'Hills', forest: 'Forest', marsh: 'Marsh', desert: 'Desert', snow: 'Snow', 'snowy-mountains': 'Snowy mountains', 'snowy-hills': 'Snowy hills', 'snowy-forest': 'Snowy forest', water: 'Lake or river' }
 
 export const PLACE_NAMES: Record<PlaceIcon, string> = {
   city: 'City', village: 'Village', fortress: 'Fortress', port: 'Port', building: 'Building', temple: 'Temple', ruins: 'Ruins',
@@ -69,6 +69,7 @@ const SCATTER: Partial<Record<Ground, Scatter>> = {
   'snowy-hills': HILLS,
   'snowy-forest': { gap: 15, margin: 4, edge: 0.75, full: 22, kinds: 2 },
   forest: { gap: 10.5, margin: 3, edge: 0.75, full: 22, kinds: 3 },
+  grass: { gap: 21, margin: 4, kinds: 3, sparse: 0.2 },
   marsh: { gap: 25, margin: 5, kinds: 2, sparse: 0.25 },
   desert: { gap: 34, margin: 8, kinds: 2, sparse: 0.35 },
   snow: { gap: 40, margin: 9, kinds: 2, sparse: 0.45 },
@@ -163,6 +164,9 @@ function Drawings() {
         <path className="body" d="M0-8L5.2 5H-5.2z" />
         <path className="snow" d="M0-8L2.4-2 .9-3 0-1.6-1.2-2.9-2.4-2zM3-.5L4.4 3 2.4 1.6 1.2 2.6.8.4z" />
       </g>
+      <g id="draw-grass-0"><path d="M-1 4Q-2-1-5-3M0 4Q-.5-2 .5-6M1 4Q2 0 5-2" /></g>
+      <g id="draw-grass-1"><path d="M-4 4Q-4.5 0-7-1.5M-3 4Q-3-1-1.5-4M4 5Q4 1 2.5-.5M5 5Q5.5 1 8 0" /></g>
+      <g id="draw-grass-2"><path d="M-1 3.5Q-1.5 0-3.5-1.5M0 3.5Q.5-1 2.5-3.5" /></g>
       <g id="draw-marsh-0"><path d="M-7 4H7M-3 1Q-4-3-6-4.5M0 1V-7M3 1Q4-3 6-4.5M-3 7.5H4" /></g>
       <g id="draw-marsh-1"><path d="M-9 2H-1M2 5H9M-5-1Q-5.5-3-7-4M-4-1V-6M-3-1Q-2.5-3-1-4M5 2V-3" /></g>
       <g id="draw-desert-0"><path d="M-14 4Q-5-5 1-2 5 1 14 2M1-2Q-1 1 2 4M-4 7.5h.01M3 7h.01M8 6h.01" /></g>

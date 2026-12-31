@@ -650,6 +650,7 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 /* Maps of the world. Colours of the ground first: paper by day, a chart at night. */
 [data-ground='ocean'] { --soil: light-dark(#c9dde0, #1b2a31); }
 [data-ground='land'] { --soil: light-dark(#eee5c8, #38382f); }
+[data-ground='grass'] { --soil: light-dark(#dce3ae, #39442e); }
 [data-ground='mountains'] { --soil: light-dark(#ddcfb2, #403e37); }
 [data-ground='hills'] { --soil: light-dark(#ebe2c5, #3e3e31); }
 [data-ground='forest'] { --soil: light-dark(#c9d4a6, #2f3b2d); }
@@ -686,6 +687,7 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .drawings { pointer-events: none; }
 .drawings use { fill: none; stroke: light-dark(#6a5b47, #a59c87); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .drawings[data-ground='forest'] use { stroke: light-dark(#51633d, #8fa27c); stroke-width: 0.8; }
+.drawings[data-ground='grass'] use { stroke: light-dark(#7f9150, #8ba168); }
 .drawings[data-ground='marsh'] use { stroke: light-dark(#7c917c, #87a08f); }
 .drawings[data-ground='desert'] use { stroke: light-dark(#c09a55, #b79a63); }
 .drawings[data-ground='snow'] use { stroke: light-dark(#a9bcc4, #93a6b0); }

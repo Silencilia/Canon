@@ -17,7 +17,7 @@ import { classOf, type Entry, type World } from './types'
  */
 
 /** What the ground can be. Ocean is not one of them: it is wherever nothing is painted. */
-export const GROUNDS = ['land', 'mountains', 'hills', 'forest', 'marsh', 'desert', 'snow', 'snowy-mountains', 'snowy-hills', 'snowy-forest', 'water'] as const
+export const GROUNDS = ['land', 'grass', 'mountains', 'hills', 'forest', 'marsh', 'desert', 'snow', 'snowy-mountains', 'snowy-hills', 'snowy-forest', 'water'] as const
 export type Ground = (typeof GROUNDS)[number]
 
 export const PLACE_ICONS = ['city', 'village', 'fortress', 'port', 'building', 'temple', 'ruins', 'landmark', 'mountain', 'forest', 'water', 'cave', 'area'] as const

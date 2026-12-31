@@ -643,6 +643,7 @@ export const ZH: Record<string, string> = {
   'Bucket': '油漆桶',
   'Eraser': '橡皮擦',
   'Plains': '平原',
+  'Grassland': '草原',
   'Mountains': '山脉',
   'Hills': '丘陵',
   'Forest': '森林',
