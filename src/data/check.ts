@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { t } from '../i18n'
 import { FRAME, GROUNDS, PLACE_ICONS, regionsAbove, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap } from './atlas'
-import { addRoad, NO_ROADS, type RoadLink, type RoadNet, type RoadNode, type RoadPoint } from './roads'
+import { networkFrom, NO_ROADS, type RoadLink, type RoadNet, type RoadNode, type RoadPoint } from './roads'
 import { artOf, withArt } from './art'
 import { SEXES, withForms, withWord, WORD_FIELDS } from './forms'
 import type { Calendar, Precision, WorldDate } from './dates'
@@ -320,8 +320,7 @@ export function checked(file: World): { world: World; dropped: number } {
       return placeId ? { ...at, placeId } : at
     }
     const network = (value: unknown): RoadNet => {
-      // The first maps had a list of separate roads.
-      if (Array.isArray(value)) return value.reduce((net: RoadNet, r) => addRoad(net, isObject(r) && Array.isArray(r.points) ? r.points.map(tied) : [], 8), NO_ROADS)
+      if (Array.isArray(value)) return networkFrom(value.map((r) => ({ points: isObject(r) && Array.isArray(r.points) ? r.points.map(tied) : [] })))
       if (!isObject(value)) return NO_ROADS
       const nodes = items(value.nodes, (n, id): RoadNode => ({ id, ...tied(n) }))
       const node = oneOf(nodes)

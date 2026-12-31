@@ -188,6 +188,9 @@ export function addRoad(net: RoadNet, line: RoadPoint[], reach: number): RoadNet
   return tidy(now)
 }
 
+/** The first maps had a list of separate roads. */
+export const networkFrom = (roads: { points: RoadPoint[] }[]): RoadNet => roads.reduce((net, r) => addRoad(net, r.points, 8), NO_ROADS)
+
 /** Takes out everything inside an area. A road that leads into it now ends at its edge. */
 export function eraseRoads(net: RoadNet, area: Shape): RoadNet {
   let nodes = net.nodes

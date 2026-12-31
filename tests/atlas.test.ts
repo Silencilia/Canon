@@ -3,6 +3,7 @@ import {
   blankMap, capitalOf, clearGround, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, landOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
+import { migrate } from '../src/data/migrate'
 import { sampleWorld } from '../src/data/sample'
 import { addRoad, eraseRoads, lengthOf, linkId, moveNode, networkOf, NO_ROADS, piecesOf, removeNode, stretchOf } from '../src/data/roads'
 import { areaOf, brushed, curveLength, cut, depths, holds, natural, overlap, parts, thinned, type Shape } from '../src/data/shapes'
@@ -249,6 +250,16 @@ describe('the road network', () => {
     expect(new Set(next.links.map(linkId)).size).toBe(3)
     expect(networkOf(next, next.links[0]).nodes).toHaveLength(4)
   })
+})
+
+it('a world saved when roads were still separate opens with a network', () => {
+  const world = sampleWorld()
+  const saved = { ...world, maps: [{ ...world.maps[0], roads: [{ id: 'x', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }] }, { id: 'y', points: [{ x: 50, y: -50 }, { x: 50, y: 50 }] }] }, { ...blankMap('Empty'), roads: [] }] }
+  const [first, empty] = migrate(saved).maps
+  expect(first.roads.links).toHaveLength(4)
+  expect(empty.roads).toEqual(NO_ROADS)
+  // One that is up to date already is left alone.
+  expect(migrate(world).maps).toBe(world.maps)
 })
 
 describe('scale and frame', () => {
