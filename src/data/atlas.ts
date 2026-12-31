@@ -1,6 +1,6 @@
 import { byDate } from './derive'
 import { NO_ROADS, type RoadNet, type RoadPoint } from './roads'
-import { boundsOf, box, cut, grown, holds, join, overlap, partAt, pits, rim, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
+import { boundsOf, box, cut, grown, holds, join, outlineOutside, overlap, partAt, pits, rim, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
 import { classOf, type Entry, type World } from './types'
 
 /**
@@ -120,6 +120,16 @@ export const landOf = (map: WorldMap): Shape => withoutPits(join(...GROUNDS.filt
 const MOUTH = 6
 /** Where a river or a lake opens into the ocean. No coast and no border is drawn across it. */
 export const mouthsOf = (map: WorldMap): Shape => (map.ground.water ? overlap(rim(allGround(map), MOUTH), grown(map.ground.water, MOUTH)) : [])
+
+/**
+ * The borders of a region where it meets other land. Where it meets the ocean, the coast
+ * is its edge and nothing more is drawn, as on most maps. So nothing has to break where a
+ * river runs out to sea.
+ */
+export const bordersOf = (map: WorldMap): Map<string, number[][]> => {
+  const shore = rim(allGround(map), 1.5)
+  return new Map(map.regions.map((r) => [r.id, outlineOutside(r.shape, shore)]))
+}
 
 const withGround = (map: WorldMap, change: (ground: Ground, shape: Shape) => Shape): WorldMap => ({
   ...map,

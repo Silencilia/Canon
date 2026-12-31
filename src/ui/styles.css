@@ -682,7 +682,7 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .paper { fill-rule: evenodd; pointer-events: none; }
 @media (prefers-color-scheme: dark) { .paper { opacity: 0.4; } }
 .soil { fill: var(--soil); fill-rule: evenodd; }
-.coast { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-opacity: 0.75; }
+.coast { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; }
 .drawings { pointer-events: none; }
 .drawings use { fill: none; stroke: light-dark(#6a5b47, #a59c87); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .drawings[data-ground='forest'] use { stroke: light-dark(#51633d, #8fa27c); stroke-width: 0.8; }
@@ -705,8 +705,8 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .territory { pointer-events: none; }
 .territory path { fill-rule: evenodd; }
 .tint { fill: var(--family); fill-opacity: 0.13; }
-.edge-tint { fill: none; stroke-linejoin: round; stroke: var(--family); stroke-opacity: 0.32; }
-.border, .chosen-border, .involved-border { fill: none; stroke: var(--ink); stroke-linejoin: round; pointer-events: none; }
+.edge-tint { fill: none; stroke-linejoin: round; stroke: var(--family); stroke-opacity: 0.45; }
+.border, .chosen-border, .involved-border { fill: none; stroke: var(--ink); stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
 .chosen-border { stroke: var(--accent); stroke-opacity: 0.6; }
 .involved-border { stroke: var(--event); }
 .region-name { fill: var(--ink); font-family: var(--book); text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.06em; paint-order: stroke; stroke: light-dark(#f7f1e3, #2c2c26); stroke-opacity: 0.75; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }

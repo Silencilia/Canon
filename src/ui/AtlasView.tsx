@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as Press } from 'react'
 import {
-  blankMap, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
+  blankMap, bordersOf, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
   paintGround, paintRegion, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
   type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap,
 } from '../data/atlas'
@@ -11,7 +11,7 @@ import { brushed, curvePath, cut, middleOf, natural, roundPoint, thinned, toPath
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
-import { coastOf, extent, GROUND_NAMES, GroundLayer, pathOf, PLACE_NAMES, PlaceSign, signPath } from './AtlasMarks'
+import { extent, GROUND_NAMES, GroundLayer, pathOf, PLACE_NAMES, PlaceSign, signPath } from './AtlasMarks'
 import { useCanon, usePreference } from './context'
 import { DRAG } from './EntryTree'
 import { Icon, type IconName } from './Icon'
@@ -30,7 +30,9 @@ export const TOOLS: [Tool, IconName, string][] = [
 ]
 type Way = 'brush' | 'bucket' | 'eraser'
 
-/** How wide a border is on the screen, by class. */
+/** Borders and roads are a part of the map, so they grow and shrink with it. This is how many units of the map a width of 1 is. */
+const PEN = 1.7
+/** How wide a border is, by class. */
 const BORDERS = [3.4, 1.9, 1.1, 0.7]
 const borderOf = (tier: number) => BORDERS[Math.min(tier, BORDERS.length) - 1]
 /** The radius of a place, and how close something has to come to snap to it. Both in pixels of the screen. */
@@ -516,6 +518,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }
 
   const { frame } = shown
+  const borders = useMemo(() => bordersOf(shown), [shown.regions, shown.ground])
   const roads = useMemo(() => piecePath(piecesOf(shown.roads)), [shown.roads])
   const shownRoad = road && (linkOf(shown.roads, linkId(road)) ?? (cursor ? nearestRoad(shown.roads, cursor, 40 * k)?.piece.link : undefined))
   const stretch = shownRoad && stretchOf(shown.roads, shownRoad)
@@ -576,8 +579,6 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
           >
             <defs>
               <clipPath id="atlas-frame"><rect x={frame.left} y={frame.top} width={frame.width} height={frame.height} /></clipPath>
-              {/* Everything but where water opens into the ocean, so that no border runs across a river's mouth. */}
-              <clipPath id="no-mouths"><path d={`M-1e5-1e5H1e5V1e5H-1e5Z${toPath(coastOf(shown).mouths)}`} clipRule="evenodd" /></clipPath>
               {tiers.map(({ r }) => <clipPath key={r.id} id={`atlas-${r.id}`}><path d={pathOf(r.shape)} clipRule="evenodd" /></clipPath>)}
             </defs>
             <g clipPath={crop ? undefined : 'url(#atlas-frame)'}>
@@ -587,27 +588,28 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               {tiers.toReversed().map(({ r, tier }) => r.shape.length > 0 && (tier === 1 || r.colour) && (
                 <g key={r.id} className="territory" data-colour={colourOf(shown, r)} clipPath={`url(#atlas-${r.id})`}>
                   <path className="tint" d={pathOf(r.shape)} />
-                  <path className="edge-tint" d={pathOf(r.shape)} strokeWidth={14 * k} />
+                  <path className="edge-tint" d={pathOf(r.shape)} strokeWidth={14 * PEN} />
                 </g>
               ))}
               </g>
-              <g clipPath="url(#no-mouths)">
               {tiers.map(({ r, tier }) => r.shape.length > 0 && (
-                <path key={r.id} className="border" data-tier={tier} data-selected={region?.id === r.id || undefined} data-involved={(r.entryId && involved.has(r.entryId)) || undefined} d={pathOf(r.shape)} strokeWidth={borderOf(tier) * k} />
+                <path key={r.id} className="border" data-tier={tier} data-selected={region?.id === r.id || undefined} data-involved={(r.entryId && involved.has(r.entryId)) || undefined} d={linePath(borders.get(r.id)!)} strokeWidth={borderOf(tier) * PEN} />
               ))}
-              {region && region.shape.length > 0 && <path className="chosen-border" d={pathOf(region.shape)} strokeWidth={(borderOf(tierOf(map, region.id)) + 3.5) * k} />}
-              {tiers.map(({ r }) => r.entryId && involved.has(r.entryId) && <path key={r.id} className="involved-border" d={pathOf(r.shape)} strokeWidth={3 * k} />)}
+              {/* On the inside of the coast, so that these stay clear of the water too. */}
+              <g clipPath="url(#land-clip)">
+              {region && region.shape.length > 0 && <path className="chosen-border" d={pathOf(region.shape)} strokeWidth={(borderOf(tierOf(map, region.id)) + 6) * PEN} />}
+              {tiers.map(({ r }) => r.entryId && involved.has(r.entryId) && <path key={r.id} className="involved-border" d={pathOf(r.shape)} strokeWidth={6 * PEN} />)}
               </g>
               {roads && (
                 <g className="road" data-road="">
-                  <path className="hit" d={roads} strokeWidth={14 * k} />
-                  <path className="bed" d={roads} strokeWidth={4.5 * k} />
-                  <path className="way" d={roads} strokeWidth={2 * k} />
+                  <path className="hit" d={roads} strokeWidth={Math.max(14 * k, 5 * PEN)} />
+                  <path className="bed" d={roads} strokeWidth={4.5 * PEN} />
+                  <path className="way" d={roads} strokeWidth={2 * PEN} />
                 </g>
               )}
-              {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * k} />}
-              {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * k} />}
-              {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * k} />}
+              {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * PEN} />}
+              {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * PEN} />}
+              {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * PEN} />}
               {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={(erasing && tool === 'regions') || undefined} d={toPath(strokeOf(drag.points))} />}
               {drag?.does === 'unroad' && <path className="paint" data-erase="" d={toPath(brushed(drag.points, roadEraser))} />}
             </g>
@@ -754,6 +756,8 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 }
 
 const NO_LAND = () => t('There is no land here. Paint a region first, which makes land.')
+
+const linePath = (lines: number[][]) => lines.map((line) => `M${line.join(' ')}`).join('')
 
 /** The link that a selected road goes by. */
 const linkOf = (net: RoadNet, id: string) => net.links.find((l) => linkId(l) === id)

@@ -1,7 +1,7 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import type { Ground, PlaceIcon, WorldMap } from '../data/atlas'
 import { GROUNDS, landOf, mouthsOf } from '../data/atlas'
-import { areaOf, boundsOf, cut, depths, grown, join, noise, overlap, parts, toPath, type Point, type Shape } from '../data/shapes'
+import { areaOf, boundsOf, cut, depths, grown, noise, overlap, parts, toPath, type Point, type Shape } from '../data/shapes'
 
 /** The drawings on a map: what the ground looks like and the signs for places. */
 
@@ -196,22 +196,17 @@ function grain(): string {
 }
 let paper: string | undefined
 
-/** The land as it is drawn, and where water opens into the ocean. Worked out once for each state of the ground. */
-const coasts = new WeakMap<WorldMap['ground'], { coast: string; mouths: Shape }>()
-export function coastOf(map: WorldMap): { coast: string; mouths: Shape } {
-  if (!coasts.has(map.ground)) {
-    const mouths = mouthsOf(map)
-    const open = mouths.length ? parts(cut(landOf(map), mouths)) : [landOf(map)]
-    // A crumb of land that is left in a mouth would only be a blot.
-    const crumbs = mouths.length ? open.filter((part) => areaOf(part) < 160 && overlap(grown(part, 1), mouths).length) : []
-    coasts.set(map.ground, { mouths: crumbs.length ? join(mouths, ...crumbs.map((c) => grown(c, 4))) : mouths, coast: toPath(open.filter((part) => !crumbs.includes(part)).flat()) })
-  }
-  return coasts.get(map.ground)!
+/** The land as it is drawn, open where water runs into the ocean. */
+function coastOf(map: WorldMap): string {
+  const mouths = mouthsOf(map)
+  if (!mouths.length) return toPath(landOf(map))
+  // A crumb of land that is left in a mouth would only be a blot.
+  return toPath(parts(cut(landOf(map), mouths)).filter((part) => areaOf(part) > 160 || !overlap(grown(part, 1), mouths).length).flat())
 }
 
 /** The ocean's edge and everything painted on the land. All water looks the same, so rivers run into the ocean without a seam. It only changes when the ground does. */
 export const GroundLayer = memo(function GroundLayer({ map }: { map: WorldMap }) {
-  const { coast } = coastOf(map)
+  const coast = useMemo(() => coastOf(map), [map.ground])
   paper ??= grain()
   return (
     <g className="ground">

@@ -1,4 +1,4 @@
-import { booleanOpWithPolyTree, ClipType, difference, EndType, FillRule, inflatePaths, intersect, JoinType, PolyTree64, union, type Paths64 } from 'clipper2-ts'
+import { booleanOpWithPolyTree, Clipper64, ClipType, difference, EndType, FillRule, inflatePaths, intersect, JoinType, PolyTree64, union, type Paths64 } from 'clipper2-ts'
 
 /**
  * Areas on a map, and what can be done to them. An area is a list of rings, each a flat
@@ -151,6 +151,17 @@ export function depths(shape: Shape, cell: number): (p: Point) => number {
 export const grown = (shape: Shape, by: number): Shape => (shape.length ? fromPaths(inflatePaths(toPaths(shape), by * TENTHS, JoinType.Round, EndType.Polygon, 2, 2)) : [])
 /** Everything within a distance of the edge of an area, on both sides. */
 export const rim = (shape: Shape, by: number): Shape => (shape.length ? fromPaths(union(inflatePaths(toPaths(shape), by * TENTHS, JoinType.Round, EndType.Joined, 2, 2), RULE)) : [])
+
+/** The outline of an area as lines, without the parts that lie in another area. Each line is x, y, x, y… */
+export function outlineOutside(shape: Shape, other: Shape): number[][] {
+  if (!shape.length) return []
+  const clip = new Clipper64()
+  clip.addOpenSubject(toPaths(shape).map((path) => [...path, path[0]]))
+  clip.addClip(toPaths(other))
+  const lines: Paths64 = []
+  clip.execute(ClipType.Difference, RULE, [], lines)
+  return lines.map((path) => path.flatMap((p) => [p.x / TENTHS, p.y / TENTHS]))
+}
 
 function crossings(ring: Ring, { x, y }: Point): boolean {
   let inside = false

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addLand, blankMap, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, mouthsOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
+  addLand, blankMap, bordersOf, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, mouthsOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
 import { migrate } from '../src/data/migrate'
@@ -141,6 +141,20 @@ describe('regions', () => {
   it('that are removed leave what was inside', () => {
     const map = removeRegion(countries(), 'a')
     expect(map.regions.map((r) => [r.id, r.parentId, r.colour])).toEqual([['b', undefined, 1], ['p', undefined, 1]])
+  })
+})
+
+describe('borders', () => {
+  it('are drawn where land meets land, and the coast is left to be the coast', () => {
+    const flat = (map: WorldMap, id: string) => bordersOf(map).get(id)!.flat()
+    expect(flat(countries(), 'a')).toEqual([])
+    expect(flat(countries(), 'p').length).toBeGreaterThan(20)
+    // Beside unclaimed land there is a border, but only on that side.
+    const xs = flat(addLand(countries(), dab(500, 300)), 'a').filter((_, i) => i % 2 === 0)
+    expect(xs.length).toBeGreaterThan(5)
+    expect(Math.min(...xs)).toBeGreaterThan(400)
+    // A river to the sea changes nothing about it.
+    expect(flat(paintGround(countries(), 'water', line([300, 300], [300, 600])), 'a')).toEqual([])
   })
 })
 
