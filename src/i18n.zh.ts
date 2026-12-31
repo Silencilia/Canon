@@ -625,6 +625,8 @@ export const ZH: Record<string, string> = {
   'Size': '大小',
   'Snap to places': '吸附到地点',
   'The keys [ and ] change it too': '也可以用 [ 和 ] 键调整',
+  'This region stays inside {name}. Paint within its border.': '该领地位于“{name}”之内。请在其边界内绘制。',
+  'This region goes inside {name}, which has no land yet. Paint that one first.': '该领地属于“{name}”，但后者还没有陆地。请先绘制它。',
   'There is no land here to fill. The brush makes land as it goes.': '这里没有可填充的陆地。画笔会在绘制时生成陆地。',
   'Tools': '工具',
   'Unit': '单位',

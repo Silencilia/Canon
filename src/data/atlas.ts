@@ -95,6 +95,9 @@ export function regionsAbove(map: WorldMap, id: string): MapRegion[] {
   return above
 }
 
+/** The region right around another one. */
+export const parentOf = (map: WorldMap, id: string): MapRegion | undefined => regionOf(map, regionOf(map, id)?.parentId)
+
 /** Everything inside a region, however deep. */
 export const regionsWithin = (map: WorldMap, id: string): MapRegion[] => map.regions.filter((r) => regionsAbove(map, r.id).some((a) => a.id === id))
 
@@ -138,6 +141,21 @@ const withGround = (map: WorldMap, change: (ground: Ground, shape: Shape) => Sha
 
 const sameShape = (a: Shape, b: Shape) => JSON.stringify(a) === JSON.stringify(b)
 
+/** Gives an area inside a region's parent to it, and away from the others in there. The parent and everything outside it stay exactly as they are. */
+function allotted(map: WorldMap, id: string, parentId: string, area: Shape): WorldMap {
+  const inside = new Set(regionsWithin(map, id).map((r) => r.id))
+  const beside = new Set(regionsWithin(map, parentId).map((r) => r.id).filter((x) => !inside.has(x)))
+  let changed = false
+  const regions = map.regions.map((r) => {
+    if (!beside.has(r.id)) return r
+    const shape = r.id === id ? join(r.shape, area) : cut(r.shape, area)
+    if (sameShape(shape, r.shape)) return r
+    changed = true
+    return { ...r, shape }
+  })
+  return changed ? { ...map, regions } : map
+}
+
 /** Gives an area to a region: to the ones around it as well, and away from every other. */
 function claimed(map: WorldMap, id: string, area: Shape): WorldMap {
   if (!area.length) return map
@@ -152,12 +170,21 @@ function claimed(map: WorldMap, id: string, area: Shape): WorldMap {
   return { ...withGround(map, (g, shape) => (g === 'land' && sea.length ? join(shape, sea) : shape)), regions }
 }
 
-/** Paints a region. Painted on ocean, it makes land, unless it is told to stay on the coast. Gaps smaller than `gap` between strokes close. */
+/**
+ * Paints a region. One inside another stops at the border around it, which never changes.
+ * Any other makes land where it is painted on ocean, unless it is told to stay on the coast.
+ * Gaps smaller than `gap` between strokes close.
+ */
 export function paintRegion(map: WorldMap, id: string, stroke: Shape, onLand = false, gap = 0): WorldMap {
   const kin = new Set([id, ...regionsAbove(map, id).map((r) => r.id), ...regionsWithin(map, id).map((r) => r.id)])
   const small = pits(join(regionOf(map, id)?.shape ?? [], stroke), gap)
   const gaps = small.length ? cut(small, ...map.regions.filter((r) => !kin.has(r.id)).map((r) => r.shape)) : []
   const within = overlap(gaps.length ? join(stroke, gaps) : stroke, frameShape(map.frame))
+  const parent = parentOf(map, id)
+  if (parent) {
+    const area = overlap(within, parent.shape)
+    return area.length ? allotted(map, id, parent.id, area) : map
+  }
   return claimed(map, id, onLand ? overlap(within, allGround(map)) : within)
 }
 
@@ -173,14 +200,15 @@ export function eraseRegion(map: WorldMap, id: string | undefined, stroke: Shape
   return freed.length ? withGround(next, (_, shape) => cut(shape, freed)) : next
 }
 
-/** Fills the land around a point, up to the coast and the nearest borders. Null when there is only ocean. */
+/** Fills the land around a point, up to the coast and the nearest borders. Null when there is only ocean, or when it is outside the region around this one. */
 export function fillRegion(map: WorldMap, id: string, p: Point): WorldMap | null {
-  const parent = regionOf(map, regionOf(map, id)?.parentId)
+  const parent = parentOf(map, id)
+  if (parent && !holds(parent.shape, p)) return null
   const kin = new Set([id, ...regionsAbove(map, id).map((r) => r.id), ...regionsWithin(map, id).map((r) => r.id)])
-  // Inside its own country a province fills up to the country's border, and elsewhere up to anyone's.
-  const room = parent && holds(parent.shape, p) ? parent.shape : overlap(allGround(map), frameShape(map.frame))
+  const room = parent ? parent.shape : overlap(allGround(map), frameShape(map.frame))
   const area = partAt(cut(room, ...map.regions.filter((r) => !kin.has(r.id)).map((r) => r.shape)), p)
-  return area.length ? claimed(map, id, area) : null
+  if (!area.length) return null
+  return parent ? allotted(map, id, parent.id, area) : claimed(map, id, area)
 }
 
 /** The colour that the fewest regions have, so that neighbours can be told apart. */
@@ -189,7 +217,7 @@ function rarestColour(map: WorldMap): number {
   return [4, 7, 1, 6, 5, 2, 3, 8].reduce((a, b) => (times(b) < times(a) ? b : a))
 }
 
-/** Puts a region in another one, or makes it first class. */
+/** Puts a region in another one, or makes it first class. It brings its land along, so the ones around it grow by what they did not have. */
 export function setParent(map: WorldMap, id: string, parentId: string | undefined): WorldMap {
   if (parentId === id || (parentId && regionsWithin(map, id).some((r) => r.id === parentId))) return map
   const next = { ...map, regions: map.regions.map((r) => (r.id === id ? { ...r, parentId, ...(!parentId && !r.colour && { colour: rarestColour(map) }) } : r)) }

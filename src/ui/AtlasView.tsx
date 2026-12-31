@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as Press } from 'react'
 import {
   blankMap, bordersOf, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
-  paintGround, paintRegion, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
+  paintGround, paintRegion, parentOf, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
   type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap,
 } from '../data/atlas'
 import { formatRange } from '../data/dates'
 import { byDate } from '../data/derive'
 import { addRoad, eraseRoads, joinPlace, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
-import { brushed, curvePath, cut, middleOf, natural, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
+import { brushed, curvePath, cut, middleOf, natural, overlap, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
@@ -257,6 +257,12 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // Painting
   const erasing = way === 'eraser'
+  /** What the chosen region is inside of. The brush never goes past its border. */
+  const around = region && parentOf(map, region.id)
+  const OUTSIDE = (r: MapRegion) => {
+    const name = r.entryId && store.get(r.entryId) ? mainName(store.get(r.entryId)!, lang) : t('Unnamed region')
+    return r.shape.length ? t('This region stays inside {name}. Paint within its border.', { name }) : t('This region goes inside {name}, which has no land yet. Paint that one first.', { name })
+  }
   const strokeOf = (points: Point[]): Shape => natural(brushed(points, size), size, rugged / 100)
   /** Going back and forth with a rugged brush leaves small gaps that nobody meant. */
   const gap = size * size * 0.6
@@ -269,8 +275,10 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     }
     if (erasing) return edit((m) => eraseRegion(m, region?.id, stroke, keepLand))
     if (region) {
+      const next = paintRegion(latest(), region.id, stroke, onLand, gap)
+      if (around && !overlap(stroke, around.shape).length) return setSaid(OUTSIDE(around))
       setAsked(asked + 1)
-      return edit((m) => paintRegion(m, region.id, stroke, onLand, gap))
+      return edit(() => next)
     }
     const made = newRegion(latest())
     edit(() => paintRegion(made.map, made.id, stroke, onLand, gap))
@@ -285,6 +293,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     }
     const made = region ? { map: latest(), id: region.id } : newRegion(latest())
     const next = fillRegion(made.map, made.id, p)
+    if (!next && around) return setSaid(OUTSIDE(around))
     if (!next) return setSaid(t('There is no land here to fill. The brush makes land as it goes.'))
     edit(() => next)
     if (!region) select({ kind: 'region', id: made.id }, latest())
@@ -610,7 +619,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * PEN} />}
               {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * PEN} />}
               {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * PEN} />}
-              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={(erasing && tool === 'regions') || undefined} d={toPath(strokeOf(drag.points))} />}
+              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={(erasing && tool === 'regions') || undefined} clipPath={around && !erasing && tool === 'regions' ? `url(#atlas-${around.id})` : undefined} d={toPath(strokeOf(drag.points))} />}
               {drag?.does === 'unroad' && <path className="paint" data-erase="" d={toPath(brushed(drag.points, roadEraser))} />}
             </g>
             {shown.scale && inside(shown.scale) && <ScaleBar map={shown} k={k} selected={thing?.kind === 'scale'} />}
