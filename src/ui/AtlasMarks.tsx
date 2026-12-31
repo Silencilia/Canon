@@ -1,7 +1,7 @@
-import { memo, useMemo } from 'react'
+import { memo } from 'react'
 import type { Ground, PlaceIcon, WorldMap } from '../data/atlas'
-import { GROUNDS, landOf } from '../data/atlas'
-import { boundsOf, depths, noise, toPath, type Point, type Shape } from '../data/shapes'
+import { GROUNDS, landOf, mouthsOf } from '../data/atlas'
+import { areaOf, boundsOf, cut, depths, grown, join, noise, overlap, parts, toPath, type Point, type Shape } from '../data/shapes'
 
 /** The drawings on a map: what the ground looks like and the signs for places. */
 
@@ -67,7 +67,7 @@ const SCATTER: Partial<Record<Ground, Scatter>> = {
   marsh: { gap: 25, margin: 5, kinds: 2, sparse: 0.25 },
   desert: { gap: 34, margin: 8, kinds: 2, sparse: 0.35 },
   snow: { gap: 40, margin: 9, kinds: 2, sparse: 0.45 },
-  water: { gap: 44, margin: 10, kinds: 1, sparse: 0.3 },
+  water: { gap: 44, margin: 20, kinds: 1, sparse: 0.3 },
 }
 
 /** The same spot always gets the same number from 0 to 1, so painting on never moves what is already there. */
@@ -179,9 +179,22 @@ function grain(): string {
 }
 let paper: string | undefined
 
-/** The ocean's edge and everything painted on the land. It only changes when the ground does. */
+/** The land as it is drawn, and where water opens into the ocean. Worked out once for each state of the ground. */
+const coasts = new WeakMap<WorldMap['ground'], { coast: string; mouths: Shape }>()
+export function coastOf(map: WorldMap): { coast: string; mouths: Shape } {
+  if (!coasts.has(map.ground)) {
+    const mouths = mouthsOf(map)
+    const open = mouths.length ? parts(cut(landOf(map), mouths)) : [landOf(map)]
+    // A crumb of land that is left in a mouth would only be a blot.
+    const crumbs = mouths.length ? open.filter((part) => areaOf(part) < 160 && overlap(grown(part, 1), mouths).length) : []
+    coasts.set(map.ground, { mouths: crumbs.length ? join(mouths, ...crumbs.map((c) => grown(c, 4))) : mouths, coast: toPath(open.filter((part) => !crumbs.includes(part)).flat()) })
+  }
+  return coasts.get(map.ground)!
+}
+
+/** The ocean's edge and everything painted on the land. All water looks the same, so rivers run into the ocean without a seam. It only changes when the ground does. */
 export const GroundLayer = memo(function GroundLayer({ map }: { map: WorldMap }) {
-  const coast = useMemo(() => toPath(landOf(map)), [map.ground])
+  const { coast } = coastOf(map)
   paper ??= grain()
   return (
     <g className="ground">
@@ -206,7 +219,6 @@ export const GroundLayer = memo(function GroundLayer({ map }: { map: WorldMap })
         {GROUNDS.map((g) => g !== 'land' && g !== 'water' && map.ground[g] && <path key={g} className="soil" data-ground={g} d={pathOf(map.ground[g])} />)}
       </g>
       <path className="paper" d={coast} fill="url(#paper)" />
-      {map.ground.water && <path className="soil" data-ground="water" d={pathOf(map.ground.water)} />}
       <path className="coast" d={coast} />
       {GROUNDS.map((g) => map.ground[g] && spotsOf[g] && (
         <g key={g} className="drawings" data-ground={g}>

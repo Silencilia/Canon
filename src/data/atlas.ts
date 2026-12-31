@@ -1,6 +1,6 @@
 import { byDate } from './derive'
 import { NO_ROADS, type RoadNet, type RoadPoint } from './roads'
-import { boundsOf, box, cut, holds, join, overlap, partAt, pits, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
+import { boundsOf, box, cut, grown, holds, join, overlap, partAt, pits, rim, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
 import { classOf, type Entry, type World } from './types'
 
 /**
@@ -115,6 +115,11 @@ const allGround = (map: WorldMap): Shape => join(...Object.values(map.ground))
 
 /** Everything but water. */
 export const landOf = (map: WorldMap): Shape => withoutPits(join(...GROUNDS.filter((g) => g !== 'water').map((g) => map.ground[g] ?? [])), 12)
+
+/** How close to the ocean water has to come to flow into it. */
+const MOUTH = 6
+/** Where a river or a lake opens into the ocean. No coast and no border is drawn across it. */
+export const mouthsOf = (map: WorldMap): Shape => (map.ground.water ? overlap(rim(allGround(map), MOUTH), grown(map.ground.water, MOUTH)) : [])
 
 const withGround = (map: WorldMap, change: (ground: Ground, shape: Shape) => Shape): WorldMap => ({
   ...map,
@@ -258,14 +263,20 @@ export const nearestPlace = (map: WorldMap, p: Point, within: number): MapPlace 
     .filter(({ d }) => d <= within)
     .sort((a, b) => a.d - b.d)[0]?.place
 
-/** Ties each point that passes near a place to it. Several in a row near the same one become one. */
+/** Ties a line to every place it passes, whatever kind it is, also between two of its points. Several points in a row near the same place become one. */
 export function snapped(map: WorldMap, points: RoadPoint[], within: number): RoadPoint[] {
   const found: RoadPoint[] = []
-  for (const p of points) {
-    const place = nearestPlace(map, p, within)
-    if (!place) found.push(p)
-    else if (found.at(-1)?.placeId !== place.id) found.push({ x: place.x, y: place.y, placeId: place.id })
-  }
+  points.forEach((p, i) => {
+    const last = points[i - 1] ?? p
+    // A quick hand leaves long gaps between points.
+    const steps = Math.max(1, Math.ceil((Math.hypot(p.x - last.x, p.y - last.y) / within) * 3))
+    for (let n = 1; n <= steps; n++) {
+      const at = n === steps ? p : { x: last.x + ((p.x - last.x) * n) / steps, y: last.y + ((p.y - last.y) * n) / steps }
+      const place = nearestPlace(map, at, within)
+      if (!place) n === steps && found.push(p)
+      else if (found.at(-1)?.placeId !== place.id) found.push({ x: place.x, y: place.y, placeId: place.id })
+    }
+  })
   return found
 }
 

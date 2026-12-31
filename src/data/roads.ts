@@ -237,6 +237,26 @@ export function moveNode(net: RoadNet, id: string, to: RoadPoint, reach: number)
   return tidy(joined)
 }
 
+/** Ties a place to a road that passes close by, so that the road leads through it. */
+export function joinPlace(net: RoadNet, place: Point & { id: string }, reach: number): RoadNet {
+  const own = net.nodes.find((n) => n.placeId === place.id)
+  const beside = new Set(net.links.filter((l) => own && l.includes(own.id)).flat())
+  let now = net
+  let target = nearestNode(net.nodes.filter((n) => !n.placeId && !beside.has(n.id)), place, reach)?.id
+  if (!target) {
+    const road = nearestRoad(net, place, reach, (l) => !!own && l.includes(own.id))
+    if (!road) return net
+    const end = [road.piece.from, road.piece.to].find((n) => distance(n, road.at) < 1)
+    // The road ends or turns at another place here, which is as close as it gets.
+    if (end) return net
+    ;({ net: now, id: target } = split(net, road.piece.link, road.at))
+  }
+  if (!own) return { ...now, nodes: now.nodes.map((n) => (n.id === target ? { id: n.id, ...roundPoint(place), placeId: place.id } : n)) }
+  let joined: RoadNet = { nodes: now.nodes.filter((n) => n.id !== target), links: [] }
+  for (const [a, b] of now.links) joined = connect(joined, a === target ? own.id : a, b === target ? own.id : b)
+  return tidy(joined)
+}
+
 /** The road from one junction, end or place to the next that a link is a part of. */
 export function stretchOf(net: RoadNet, link: RoadLink): Piece[] {
   const pieces = piecesOf(net)

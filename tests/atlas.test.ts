@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addLand, blankMap, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
+  addLand, blankMap, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, mouthsOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
 import { migrate } from '../src/data/migrate'
 import { sampleWorld } from '../src/data/sample'
-import { addRoad, eraseRoads, lengthOf, linkId, moveNode, networkOf, NO_ROADS, piecesOf, removeNode, stretchOf } from '../src/data/roads'
+import { addRoad, eraseRoads, joinPlace, lengthOf, linkId, moveNode, networkOf, NO_ROADS, piecesOf, removeNode, stretchOf } from '../src/data/roads'
 import { areaOf, brushed, curveLength, cut, depths, holds, natural, overlap, parts, thinned, type Shape } from '../src/data/shapes'
 import { CodexStore } from '../src/data/store'
 import type { Repository } from '../src/data/repository'
@@ -183,6 +183,13 @@ describe('the ground', () => {
     const before = countries()
     expect(fillGround(before, 'land', { x: 600, y: 900 })).toBe(before)
   })
+  it('opens water that comes close to the ocean, and leaves a lake closed', () => {
+    const lake = paintGround(countries(), 'water', dab(300, 300, 30))
+    expect(mouthsOf(lake)).toEqual([])
+    const river = paintGround(countries(), 'water', brushed([{ x: 300, y: 300 }, { x: 492, y: 300 }], 5))
+    expect(holds(mouthsOf(river), { x: 498, y: 300 })).toBe(true)
+    expect(holds(mouthsOf(river), { x: 400, y: 300 })).toBe(false)
+  })
   it('never makes land or takes it away', () => {
     const before = countries()
     for (const g of GROUNDS) {
@@ -215,6 +222,9 @@ describe('places and roads', () => {
     const map = withCity()
     const points = snapped(map, [{ x: 296, y: 300 }, { x: 304, y: 300 }, { x: 600, y: 350 }, { x: 895, y: 300 }], 10)
     expect(points.map((p) => p.placeId)).toEqual(['c', undefined, 'm'])
+    // Also when the hand is quick, and there is no point near the place.
+    const ruins: WorldMap = { ...map, places: [...map.places, { id: 'r', icon: 'ruins', x: 500, y: 305 }] }
+    expect(snapped(ruins, [{ x: 300, y: 300 }, { x: 900, y: 300 }], 10).map((p) => p.placeId)).toEqual(['c', 'r', 'm'])
     const next = movePlace({ ...map, roads: addRoad(NO_ROADS, points, 10) }, 'c', { x: 250, y: 260 })
     expect(next.roads.nodes[0]).toMatchObject({ x: 250, y: 260, placeId: 'c' })
     expect(removePlace(next, 'c').roads.nodes[0]).not.toHaveProperty('placeId')
@@ -254,6 +264,18 @@ describe('the road network', () => {
     expect(eraseRoads(cross, dab(500, 500, 10))).toBe(cross)
     const middle = cross.nodes.find((n) => n.x === 100 && n.y === 100)!
     expect(removeNode(cross, middle.id)).toEqual(NO_ROADS)
+  })
+  it('leads through a place that is put on it, or moved onto it', () => {
+    const net = joinPlace(across, { id: 'ruins', x: 80, y: 108 }, 15)
+    expect(net.nodes.find((n) => n.placeId === 'ruins')).toMatchObject({ x: 80, y: 108 })
+    expect(net.links).toHaveLength(2)
+    expect(joinPlace(across, { id: 'ruins', x: 80, y: 130 }, 15)).toBe(across)
+    // One that has a road of its own joins the two.
+    const two = addRoad(across, [{ x: 100, y: 300 }, { x: 100, y: 105, placeId: 'mine' }], 1)
+    const joined = joinPlace(two, { id: 'mine', x: 100, y: 105 }, 15)
+    expect(networkOf(joined, joined.links[0]).nodes).toHaveLength(4)
+    // And again changes nothing.
+    expect(joinPlace(joined, { id: 'mine', x: 100, y: 105 }, 15)).toBe(joined)
   })
   it('joins a point that is dragged onto another road', () => {
     const two = addRoad(across, [{ x: 50, y: 300 }, { x: 50, y: 200 }], 5)

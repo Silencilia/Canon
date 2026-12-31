@@ -6,12 +6,12 @@ import {
 } from '../data/atlas'
 import { formatRange } from '../data/dates'
 import { byDate } from '../data/derive'
-import { addRoad, eraseRoads, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
+import { addRoad, eraseRoads, joinPlace, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
 import { brushed, curvePath, cut, middleOf, natural, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
-import { extent, GROUND_NAMES, GroundLayer, pathOf, PLACE_NAMES, PlaceSign, signPath } from './AtlasMarks'
+import { coastOf, extent, GROUND_NAMES, GroundLayer, pathOf, PLACE_NAMES, PlaceSign, signPath } from './AtlasMarks'
 import { useCanon, usePreference } from './context'
 import { DRAG } from './EntryTree'
 import { Icon, type IconName } from './Icon'
@@ -35,7 +35,7 @@ const BORDERS = [3.4, 1.9, 1.1, 0.7]
 const borderOf = (tier: number) => BORDERS[Math.min(tier, BORDERS.length) - 1]
 /** The radius of a place, and how close something has to come to snap to it. Both in pixels of the screen. */
 const PLACE = 12
-const SNAP = 16
+const SNAP = 24
 
 /** The proportions a map can be cropped to. */
 const RATIOS = ['16:9', '3:2', '4:3', '1:1', '2:1', '9:16'] as const
@@ -209,7 +209,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // Roads
   /** How close a road has to come to another to join it. */
-  const REACH = SNAP * 0.6 * k
+  const REACH = 10 * k
   /** Where a new point of a road goes: on a place that is close, or on another road. */
   const roadPoint = (p: Point): RoadPoint => {
     const near = snap && nearestPlace(map, p, SNAP * k)
@@ -229,9 +229,15 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }
 
   // Places
+  /** A place of any kind that is put on a road becomes a part of it. */
+  const onRoad = (m: WorldMap, id: string): WorldMap => {
+    const spot = m.places.find((p) => p.id === id)
+    const roads = snap && spot ? joinPlace(m.roads, spot, PLACE * 1.3 * k) : m.roads
+    return roads === m.roads ? m : { ...m, roads }
+  }
   const addPlace = (at: Point, entryId?: string, sign = icon) => {
     const spot: MapPlace = { id: crypto.randomUUID(), icon: sign, ...roundPoint(at), ...(entryId && { entryId }) }
-    edit((m) => ({ ...m, places: [...m.places, spot] }))
+    edit((m) => onRoad({ ...m, places: [...m.places, spot] }, spot.id))
     select({ kind: 'place', id: spot.id }, latest())
   }
   const signFor = (e: Entry): PlaceIcon => PLACE_ICONS.find((x) => x === e.typeId) ?? 'area'
@@ -243,7 +249,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     if (!inFrame(map.frame, at)) return
     const there = map.places.find((p) => p.entryId === dropped.id)
     if (!there) return addPlace(at, dropped.id, signFor(dropped))
-    edit((m) => movePlace(m, there.id, at))
+    edit((m) => onRoad(movePlace(m, there.id, at), there.id))
     select({ kind: 'place', id: there.id })
   }
 
@@ -320,7 +326,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       e.preventDefault()
       return setSize(Math.round(Math.min(160, Math.max(4, size * (e.key === ']' ? 1.2 : 1 / 1.2)))))
     }
-    if (e.key === 'Enter' && planning.length) return finishRoad(planning)
+    if (e.key === 'Enter' && planning.length) return finishRoad(snap ? snapped(map, planning, PLACE * k) : planning)
     if (e.key === 'Enter' && crop && !(e.target as Element).closest?.('button')) return applyCrop()
     if (e.key === 'Backspace' && planning.length) return setPlanning(planning.slice(0, -1))
     if ((e.key === 'Delete' || e.key === 'Backspace') && thing && !planning.length && !field) return remove(thing)
@@ -378,7 +384,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       if (tool === 'roads') {
         if (line === 'eraser') return setDrag({ does: 'unroad', points: [p] })
         if (line === 'freehand') return setDrag({ does: 'road', points: [p] })
-        if (twice) return finishRoad(planning)
+        if (twice) return finishRoad(snap ? snapped(map, planning, PLACE * k) : planning)
         return setPlanning([...planning, roadPoint(p)])
       }
       if (tool === 'places') {
@@ -462,7 +468,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     onPointerLeave: () => !drag && setCursor(null),
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
-      if (planning.length) finishRoad(planning)
+      if (planning.length) finishRoad(snap ? snapped(map, planning, PLACE * k) : planning)
     },
   }
 
@@ -470,7 +476,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const shown = useMemo((): WorldMap => {
     if (!drag || !cursor || !('moved' in drag) || !drag.moved) return map
     const p = { x: Math.min(map.frame.left + map.frame.width, Math.max(map.frame.left, cursor.x)), y: Math.min(map.frame.top + map.frame.height, Math.max(map.frame.top, cursor.y)) }
-    if (drag.does === 'place') return movePlace(map, drag.id, p)
+    if (drag.does === 'place') return onRoad(movePlace(map, drag.id, p), drag.id)
     const spot = snap && nearestPlace(map, p, SNAP * k)
     const to = spot ? { x: spot.x, y: spot.y, placeId: spot.id } : p
     if (drag.does === 'point') return { ...map, roads: moveNode(map.roads, drag.node, to, REACH) }
@@ -570,22 +576,28 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
           >
             <defs>
               <clipPath id="atlas-frame"><rect x={frame.left} y={frame.top} width={frame.width} height={frame.height} /></clipPath>
+              {/* Everything but where water opens into the ocean, so that no border runs across a river's mouth. */}
+              <clipPath id="no-mouths"><path d={`M-1e5-1e5H1e5V1e5H-1e5Z${toPath(coastOf(shown).mouths)}`} clipRule="evenodd" /></clipPath>
               {tiers.map(({ r }) => <clipPath key={r.id} id={`atlas-${r.id}`}><path d={pathOf(r.shape)} clipRule="evenodd" /></clipPath>)}
             </defs>
             <g clipPath={crop ? undefined : 'url(#atlas-frame)'}>
               <rect className="ocean" x={Math.min(whole.left, frame.left)} y={Math.min(whole.top, frame.top)} width={Math.max(whole.width, frame.width)} height={Math.max(whole.height, frame.height)} />
               <GroundLayer map={shown} />
+              <g clipPath="url(#land-clip)">
               {tiers.toReversed().map(({ r, tier }) => r.shape.length > 0 && (tier === 1 || r.colour) && (
                 <g key={r.id} className="territory" data-colour={colourOf(shown, r)} clipPath={`url(#atlas-${r.id})`}>
                   <path className="tint" d={pathOf(r.shape)} />
                   <path className="edge-tint" d={pathOf(r.shape)} strokeWidth={14 * k} />
                 </g>
               ))}
+              </g>
+              <g clipPath="url(#no-mouths)">
               {tiers.map(({ r, tier }) => r.shape.length > 0 && (
                 <path key={r.id} className="border" data-tier={tier} data-selected={region?.id === r.id || undefined} data-involved={(r.entryId && involved.has(r.entryId)) || undefined} d={pathOf(r.shape)} strokeWidth={borderOf(tier) * k} />
               ))}
               {region && region.shape.length > 0 && <path className="chosen-border" d={pathOf(region.shape)} strokeWidth={(borderOf(tierOf(map, region.id)) + 3.5) * k} />}
               {tiers.map(({ r }) => r.entryId && involved.has(r.entryId) && <path key={r.id} className="involved-border" d={pathOf(r.shape)} strokeWidth={3 * k} />)}
+              </g>
               {roads && (
                 <g className="road" data-road="">
                   <path className="hit" d={roads} strokeWidth={14 * k} />

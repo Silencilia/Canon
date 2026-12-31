@@ -147,6 +147,11 @@ export function depths(shape: Shape, cell: number): (p: Point) => number {
   }
 }
 
+/** The area and everything within a distance of it. */
+export const grown = (shape: Shape, by: number): Shape => (shape.length ? fromPaths(inflatePaths(toPaths(shape), by * TENTHS, JoinType.Round, EndType.Polygon, 2, 2)) : [])
+/** Everything within a distance of the edge of an area, on both sides. */
+export const rim = (shape: Shape, by: number): Shape => (shape.length ? fromPaths(union(inflatePaths(toPaths(shape), by * TENTHS, JoinType.Round, EndType.Joined, 2, 2), RULE)) : [])
+
 function crossings(ring: Ring, { x, y }: Point): boolean {
   let inside = false
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
