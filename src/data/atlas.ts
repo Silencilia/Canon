@@ -1,6 +1,6 @@
 import { byDate } from './derive'
 import { NO_ROADS, type RoadNet, type RoadPoint } from './roads'
-import { boundsOf, box, cut, grown, holds, join, outlineOutside, overlap, partAt, pits, rim, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
+import { boundsOf, box, cut, grown, holds, join, outlineOutside, overlap, partAt, pits, rim, round, roundPoint, shared, withoutPits, type Point, type Shape } from './shapes'
 import { classOf, type Entry, type World } from './types'
 
 /**
@@ -141,6 +141,27 @@ const withGround = (map: WorldMap, change: (ground: Ground, shape: Shape) => Sha
 
 const sameShape = (a: Shape, b: Shape) => JSON.stringify(a) === JSON.stringify(b)
 
+/** Strips of land narrower than this between regions are only left over from painting. */
+const STRIP = 8
+/**
+ * When a region has grown, what it gained goes on to the regions inside it, each getting
+ * what is nearest to it. Land of its own that is in none of them keeps what is nearest to
+ * that, so that a country with one small province can still grow without it.
+ */
+function handedOn(before: WorldMap, after: WorldMap, id: string): WorldMap {
+  const old = regionOf(before, id)!.shape
+  const gained = old.length ? cut(regionOf(after, id)!.shape, old) : []
+  const children = before.regions.filter((r) => r.parentId === id && r.shape.length)
+  if (!gained.length || !children.length) return after
+  const own = grown(grown(cut(old, ...children.map((r) => r.shape)), -STRIP / 2), STRIP / 2)
+  const shares = shared(gained, [...children.map((r) => r.shape), ...(own.length ? [own] : [])])
+  return children.reduce((map, child, i) => {
+    if (!shares[i].length) return map
+    const next = { ...map, regions: map.regions.map((r) => (r.id === child.id ? { ...r, shape: join(r.shape, shares[i]) } : r)) }
+    return handedOn(before, next, child.id)
+  }, after)
+}
+
 /** Gives an area inside a region's parent to it, and away from the others in there. The parent and everything outside it stay exactly as they are. */
 function allotted(map: WorldMap, id: string, parentId: string, area: Shape): WorldMap {
   const inside = new Set(regionsWithin(map, id).map((r) => r.id))
@@ -153,7 +174,7 @@ function allotted(map: WorldMap, id: string, parentId: string, area: Shape): Wor
     changed = true
     return { ...r, shape }
   })
-  return changed ? { ...map, regions } : map
+  return changed ? handedOn(map, { ...map, regions }, id) : map
 }
 
 /** Gives an area to a region: to the ones around it as well, and away from every other. */
@@ -185,7 +206,7 @@ export function paintRegion(map: WorldMap, id: string, stroke: Shape, onLand = f
     const area = overlap(within, parent.shape)
     return area.length ? allotted(map, id, parent.id, area) : map
   }
-  return claimed(map, id, onLand ? overlap(within, allGround(map)) : within)
+  return handedOn(map, claimed(map, id, onLand ? overlap(within, allGround(map)) : within), id)
 }
 
 /**
@@ -208,7 +229,7 @@ export function fillRegion(map: WorldMap, id: string, p: Point): WorldMap | null
   const room = parent ? parent.shape : overlap(allGround(map), frameShape(map.frame))
   const area = partAt(cut(room, ...map.regions.filter((r) => !kin.has(r.id)).map((r) => r.shape)), p)
   if (!area.length) return null
-  return parent ? allotted(map, id, parent.id, area) : claimed(map, id, area)
+  return parent ? allotted(map, id, parent.id, area) : handedOn(map, claimed(map, id, area), id)
 }
 
 /** The colour that the fewest regions have, so that neighbours can be told apart. */
