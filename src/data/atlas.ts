@@ -1,5 +1,6 @@
 import { byDate } from './derive'
-import { boundsOf, box, curveLength, cut, holds, join, overlap, partAt, round, roundPoint, type Point, type Shape } from './shapes'
+import { NO_ROADS, type RoadNet, type RoadPoint } from './roads'
+import { boundsOf, box, cut, holds, join, overlap, partAt, pits, round, roundPoint, withoutPits, type Point, type Shape } from './shapes'
 import { classOf, type Entry, type World } from './types'
 
 /**
@@ -10,6 +11,7 @@ import { classOf, type Entry, type World } from './types'
  * Some things always hold, because every change goes through the functions below:
  * - A region covers everything inside it, so a province never sticks out of its country.
  * - Regions that are not inside one another never overlap.
+ * - Roads are one network, see roads.ts.
  * - Every spot has one kind of ground. One with none is ocean, and no region is painted on ocean.
  */
 
@@ -42,17 +44,6 @@ export interface MapPlace extends Point {
   icon: PlaceIcon
 }
 
-/** A point on a road. One that is tied to a place moves with it. */
-export interface RoadPoint extends Point {
-  placeId?: string
-}
-
-/** One smooth curve through all of its points. */
-export interface MapRoad {
-  id: string
-  points: RoadPoint[]
-}
-
 /** The part of the map in use. What is painted outside of it is kept, but not shown. */
 export interface Frame {
   left: number
@@ -77,13 +68,13 @@ export interface WorldMap {
   scale?: MapScale
   regions: MapRegion[]
   places: MapPlace[]
-  roads: MapRoad[]
+  roads: RoadNet
   ground: Partial<Record<Ground, Shape>>
 }
 
 export const FRAME: Frame = { left: 0, top: 0, width: 1600, height: 1000 }
 
-export const blankMap = (name: string): WorldMap => ({ id: crypto.randomUUID(), name, frame: FRAME, regions: [], places: [], roads: [], ground: {} })
+export const blankMap = (name: string): WorldMap => ({ id: crypto.randomUUID(), name, frame: FRAME, regions: [], places: [], roads: NO_ROADS, ground: {} })
 
 export const frameShape = ({ left, top, width, height }: Frame): Shape => box(width, height).map((ring) => ring.map((n, i) => n + (i % 2 ? top : left)))
 export const inFrame = ({ left, top, width, height }: Frame, p: Point) => p.x >= left && p.x <= left + width && p.y >= top && p.y <= top + height
@@ -121,8 +112,8 @@ export const regionsAt = (map: WorldMap, p: Point): MapRegion[] =>
 
 const allGround = (map: WorldMap): Shape => join(...Object.values(map.ground))
 
-/** Everything but ocean. */
-export const landOf = (map: WorldMap): Shape => join(...GROUNDS.filter((g) => g !== 'water').map((g) => map.ground[g] ?? []))
+/** Everything but water. */
+export const landOf = (map: WorldMap): Shape => withoutPits(join(...GROUNDS.filter((g) => g !== 'water').map((g) => map.ground[g] ?? [])), 12)
 
 const withGround = (map: WorldMap, change: (ground: Ground, shape: Shape) => Shape): WorldMap => ({
   ...map,
@@ -145,9 +136,12 @@ function claimed(map: WorldMap, id: string, area: Shape): WorldMap {
   return { ...withGround(map, (g, shape) => (g === 'land' && sea.length ? join(shape, sea) : shape)), regions }
 }
 
-/** Paints a region. Painted on ocean, it makes land, unless it is told to stay on the coast. */
-export function paintRegion(map: WorldMap, id: string, stroke: Shape, onLand = false): WorldMap {
-  const within = overlap(stroke, frameShape(map.frame))
+/** Paints a region. Painted on ocean, it makes land, unless it is told to stay on the coast. Gaps smaller than `gap` between strokes close. */
+export function paintRegion(map: WorldMap, id: string, stroke: Shape, onLand = false, gap = 0): WorldMap {
+  const kin = new Set([id, ...regionsAbove(map, id).map((r) => r.id), ...regionsWithin(map, id).map((r) => r.id)])
+  const small = pits(join(regionOf(map, id)?.shape ?? [], stroke), gap)
+  const gaps = small.length ? cut(small, ...map.regions.filter((r) => !kin.has(r.id)).map((r) => r.shape)) : []
+  const within = overlap(gaps.length ? join(stroke, gaps) : stroke, frameShape(map.frame))
   return claimed(map, id, onLand ? overlap(within, allGround(map)) : within)
 }
 
@@ -197,9 +191,13 @@ export function removeRegion(map: WorldMap, id: string): WorldMap {
 
 // Ground
 
-/** Paints one kind of ground over whatever was there, or takes it back to ocean. */
-export function paintGround(map: WorldMap, ground: Ground | null, stroke: Shape, onLand = false): WorldMap {
-  const within = overlap(stroke, frameShape(map.frame))
+/** Takes away what is on the land, and lakes too. The land itself stays, and so does whoever governs it. */
+export const clearGround = (map: WorldMap, stroke: Shape): WorldMap => paintGround(map, 'land', stroke, true)
+
+/** Paints one kind of ground over whatever was there, or takes it back to ocean. Gaps smaller than `gap` in the land close. */
+export function paintGround(map: WorldMap, ground: Ground | null, stroke: Shape, onLand = false, gap = 0): WorldMap {
+  const all = ground && !onLand && gap ? join(allGround(map), stroke) : []
+  const within = overlap(all.length ? join(stroke, pits(all, gap)) : stroke, frameShape(map.frame))
   const area = onLand ? overlap(within, allGround(map)) : within
   const next = withGround(map, (g, shape) => (g === ground ? join(shape, area) : cut(shape, area)))
   // Nobody governs the ocean.
@@ -226,12 +224,15 @@ export const capitalOf = (map: WorldMap, place: MapPlace): MapRegion[] => (isSet
 /** A region has one capital, so another one stops being it. */
 export const setCapital = (map: WorldMap, regionId: string, placeId: string | undefined): WorldMap => ({ ...map, regions: map.regions.map((r) => (r.id === regionId ? { ...r, capitalId: placeId } : r)) })
 
+const withNodes = (net: RoadNet, placeId: string, change: (node: RoadNet['nodes'][number]) => RoadNet['nodes'][number]): RoadNet =>
+  net.nodes.some((n) => n.placeId === placeId) ? { ...net, nodes: net.nodes.map((n) => (n.placeId === placeId ? change(n) : n)) } : net
+
 export function movePlace(map: WorldMap, id: string, to: Point): WorldMap {
   const at = roundPoint(to)
   return {
     ...map,
     places: map.places.map((p) => (p.id === id ? { ...p, ...at } : p)),
-    roads: map.roads.map((r) => (r.points.some((p) => p.placeId === id) ? { ...r, points: r.points.map((p) => (p.placeId === id ? { ...p, ...at } : p)) } : r)),
+    roads: withNodes(map.roads, id, (n) => ({ ...n, ...at })),
   }
 }
 
@@ -240,7 +241,7 @@ export function removePlace(map: WorldMap, id: string): WorldMap {
     ...map,
     places: map.places.filter((p) => p.id !== id),
     regions: map.regions.map((r) => (r.capitalId === id ? { ...r, capitalId: undefined } : r)),
-    roads: map.roads.map((r) => (r.points.some((p) => p.placeId === id) ? { ...r, points: r.points.map(({ placeId, ...p }) => (placeId && placeId !== id ? { ...p, placeId } : p)) } : r)),
+    roads: withNodes(map.roads, id, ({ placeId: _, ...n }) => n),
   }
 }
 
@@ -261,12 +262,6 @@ export function snapped(map: WorldMap, points: RoadPoint[], within: number): Roa
   return found
 }
 
-/** Null when it goes nowhere. */
-export function newRoad(points: RoadPoint[]): MapRoad | null {
-  const kept = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5)
-  return kept.length < 2 ? null : { id: crypto.randomUUID(), points: kept.map((p) => ({ ...p, ...roundPoint(p) })) }
-}
-
 /** A length on the map in the user's own unit, once there is a scale. */
 export function distanceText(map: WorldMap, length: number): string | null {
   if (!map.scale) return null
@@ -274,7 +269,6 @@ export function distanceText(map: WorldMap, length: number): string | null {
   const digits = far >= 100 ? 0 : far >= 10 ? 1 : 2
   return `${Number(far.toFixed(digits))} ${map.scale.unit}`.trim()
 }
-export const roadLength = (road: MapRoad) => curveLength(road.points)
 
 // Entries
 

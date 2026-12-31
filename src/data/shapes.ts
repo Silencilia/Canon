@@ -19,7 +19,7 @@ export interface Point {
 const TENTHS = 10
 const RULE = FillRule.NonZero
 /** Parts smaller than this are leftovers of a cut and not something anyone drew. */
-const SPECK = 6
+const SPECK = 2
 
 export const round = (n: number) => Math.round(n * TENTHS) / TENTHS
 export const roundPoint = ({ x, y }: Point): Point => ({ x: round(x), y: round(y) })
@@ -49,6 +49,102 @@ export const box = (width: number, height: number): Shape => [[0, 0, width, 0, w
 export function brushed(points: Point[], radius: number): Shape {
   const path = thinned(points, Math.min(1, radius / 12)).map((p) => ({ x: Math.round(p.x * TENTHS), y: Math.round(p.y * TENTHS) }))
   return fromPaths(union(inflatePaths([path], radius * TENTHS, JoinType.Round, EndType.Round, 2, Math.max(1.5, radius * 0.025)), RULE))
+}
+
+/** A whole number and a seed to a number from -1 to 1 that is always the same. */
+function hashed(x: number, y: number, seed: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1103515245)
+  return ((h ^ (h >>> 16)) >>> 0) / 2147483647.5 - 1
+}
+/** Smooth noise: hills and dips about one unit wide, from -1 to 1. With `every`, it repeats after that many units. */
+export function noise(x: number, y: number, seed: number, every = 0): number {
+  const [i, j] = [Math.floor(x), Math.floor(y)]
+  const at = (a: number, b: number) => (every ? hashed(((a % every) + every) % every, ((b % every) + every) % every, seed) : hashed(a, b, seed))
+  const ease = (t: number) => t * t * (3 - 2 * t)
+  const [u, v] = [ease(x - i), ease(y - j)]
+  const top = at(i, j) * (1 - u) + at(i + 1, j) * u
+  const bottom = at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u
+  return top * (1 - v) + bottom * v
+}
+
+/** Each layer of noise is turned a different way, so that no direction stands out. */
+const TURN = [[0.8, 0.6], [0.28, 0.96], [0.96, -0.28]]
+
+/**
+ * The same area with an edge like a coast: bays and headlands about as large as the brush,
+ * with smaller ones on them, and smaller ones on those. Each spot of the map always pushes
+ * the edge the same way, so strokes over the same spot fit together.
+ */
+export function natural(shape: Shape, radius: number, roughness: number): Shape {
+  if (roughness <= 0 || !shape.length) return shape
+  const step = Math.min(3.2, Math.max(1.2, radius / 10))
+  const wide = Math.min(170, Math.max(10, radius * 1.7))
+  const push = (x: number, y: number, seed: number) => {
+    let sum = 0
+    for (let size = wide, far = radius * 0.75 * roughness, n = 0; size > step * 1.6; size /= 1.9, far *= 0.65, n++) sum += far * noise((x * TURN[n % 3][0] - y * TURN[n % 3][1]) / size + n * 17.3, (x * TURN[n % 3][1] + y * TURN[n % 3][0]) / size - n * 9.1, seed + n)
+    return sum
+  }
+  const paths = shape.map((ring) => {
+    const path: { x: number; y: number }[] = []
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [ax, ay, bx, by] = [ring[j], ring[j + 1], ring[i], ring[i + 1]]
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step))
+      for (let k = 1; k <= n; k++) {
+        const [x, y] = [ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]
+        path.push({ x: Math.round((x + push(x, y, 11)) * TENTHS), y: Math.round((y + push(x, y, 47)) * TENTHS) })
+      }
+    }
+    return path
+  })
+  // Where the edge folded over itself, only what is of some size is an island or a lake.
+  return fromPaths(union(paths, RULE)).filter((ring) => Math.abs(ringArea(ring)) > radius * radius * 0.12)
+}
+
+/** The holes in an area that are smaller than a size. */
+export function pits(shape: Shape, size: number): Shape {
+  const outward = Math.sign(shape.reduce((most, ring) => (Math.abs(ringArea(ring)) > Math.abs(most) ? ringArea(ring) : most), 0))
+  return shape.filter((ring) => ringArea(ring) * outward < 0 && Math.abs(ringArea(ring)) < size).map((ring) => {
+    const turned: Ring = []
+    for (let i = ring.length - 2; i >= 0; i -= 2) turned.push(ring[i], ring[i + 1])
+    return turned
+  })
+}
+export const withoutPits = (shape: Shape, size: number): Shape => (pits(shape, size).length ? join(shape, pits(shape, size)) : shape)
+
+/** Tells quickly, for many points, about how far inside an area each one is. Outside it is 0. */
+export function depths(shape: Shape, cell: number): (p: Point) => number {
+  const b = boundsOf(shape)
+  const [left, top] = [Math.floor(b.left / cell) - 1, Math.floor(b.top / cell) - 1]
+  const [wide, high] = [Math.ceil(b.right / cell) + 2 - left, Math.ceil(b.bottom / cell) + 2 - top]
+  if (!(wide > 0 && high > 0)) return () => 0
+  const rows: number[][] = Array.from({ length: high }, () => [])
+  for (const ring of shape) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [ax, ay, bx, by] = [ring[j], ring[j + 1], ring[i], ring[i + 1]].map((n) => n / cell)
+      for (let r = Math.ceil(Math.min(ay, by) - 0.5); r + 0.5 < Math.max(ay, by); r++) rows[r - top]?.push(ax + ((r + 0.5 - ay) * (bx - ax)) / (by - ay))
+    }
+  }
+  const far = new Float32Array(wide * high)
+  rows.forEach((xs, r) => {
+    xs.sort((x, y) => x - y)
+    for (let i = 0; i + 1 < xs.length; i += 2) for (let c = Math.ceil(xs[i] - 0.5); c + 0.5 < xs[i + 1]; c++) far[r * wide + c - left] = 1e6
+  })
+  const spread = (from: number, to: number, by: number) => {
+    for (let r = from; r !== to; r += by) {
+      for (let n = 1; n < wide - 1; n++) {
+        const c = by > 0 ? n : wide - 1 - n
+        const at = r * wide + c
+        if (far[at]) far[at] = Math.min(far[at], far[at - by] + 1, far[at - by * wide] + 1, far[at - by * wide - 1] + 1.41, far[at - by * wide + 1] + 1.41)
+      }
+    }
+  }
+  spread(1, high - 1, 1)
+  spread(high - 2, 0, -1)
+  return ({ x, y }) => {
+    const [c, r] = [Math.floor(x / cell) - left, Math.floor(y / cell) - top]
+    return c < 0 || r < 0 || c >= wide || r >= high ? 0 : far[r * wide + c] * cell
+  }
 }
 
 function crossings(ring: Ring, { x, y }: Point): boolean {
@@ -169,7 +265,7 @@ export function thinned<T extends Point>(points: T[], tolerance: number, keep: (
   return points.filter((_, i) => stays.has(i))
 }
 
-type Curve = [from: Point, c1: Point, c2: Point, to: Point]
+export type Curve = [from: Point, c1: Point, c2: Point, to: Point]
 
 /** One smooth curve through every point. */
 export function curves(points: Point[]): Curve[] {

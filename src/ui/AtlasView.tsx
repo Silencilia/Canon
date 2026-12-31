@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as Press } from 'react'
 import {
-  blankMap, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion, newRoad,
+  blankMap, capitalOf, clearGround, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
   paintGround, paintRegion, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
-  type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type RoadPoint, type WorldMap,
+  type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap,
 } from '../data/atlas'
 import { formatRange } from '../data/dates'
 import { byDate } from '../data/derive'
-import { brushed, curvePath, cut, middleOf, roundPoint, thinned, type Point } from '../data/shapes'
+import { addRoad, eraseRoads, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
+import { brushed, curvePath, cut, holds, middleOf, natural, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
@@ -52,11 +53,13 @@ interface Camera {
 
 /** What a press on the map is doing until it is let go. */
 type Drag =
-  | { does: 'pan'; x: number; y: number; camera: Camera; moved: boolean; target: Element }
+  | { does: 'pan'; x: number; y: number; camera: Camera; moved: boolean }
   | { does: 'place'; id: string; from: Point; moved: boolean }
   | { does: 'paint'; points: Point[] }
   | { does: 'road'; points: Point[] }
-  | { does: 'point'; road: string; index: number; moved: boolean }
+  | { does: 'unroad'; points: Point[] }
+  | { does: 'point'; node: string; from: Point; moved: boolean }
+  | { does: 'bend'; link: string; from: Point; moved: boolean }
   | { does: 'scale'; part: 'bar' | 'end'; from: Point; x: number; y: number; length: number; moved: boolean }
   | { does: 'frame'; corner: string; from: Point; frame: Frame }
 
@@ -94,17 +97,21 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const [tool, setToolNow] = useState<Tool>('select')
   const [way, setWay] = useState<Way>('brush')
   const [size, setSize] = usePreference('map-brush', 45)
-  const [onLand, setOnLand] = usePreference('map-on-land', false)
+  const [regionsOnLand, setRegionsOnLand] = usePreference('map-on-land', false)
+  const [groundOnLand, setGroundOnLand] = usePreference('map-ground-on-land', true)
+  /** How rugged the edge of the brush is, in percent. */
+  const [rugged, setRugged] = usePreference('map-rugged', 60)
   const [ground, setGround] = useState<Ground | null>('land')
   const [icon, setIcon] = useState<PlaceIcon>('city')
   /** An entry that the next place on the map will stand for. */
   const [placing, setPlacing] = useState<string | null>(null)
-  const [line, setLine] = useState<'freehand' | 'points'>('freehand')
+  const [line, setLine] = useState<'freehand' | 'points' | 'eraser'>('freehand')
+  const [roadEraser, setRoadEraser] = usePreference('map-road-eraser', 14)
   const [snap, setSnap] = usePreference('map-snap', true)
   const [showEvents, setShowEvents] = usePreference('map-events', true)
   const [picked, setPicked] = useState<(Thing & { entryId?: string }) | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [road, setRoad] = useState<RoadPoint[]>([])
+  const [planning, setPlanning] = useState<RoadPoint[]>([])
   const [cursor, setCursor] = useState<Point | null>(null)
   const [crop, setCrop] = useState<Frame | null>(null)
   const [ratio, setRatio] = useState('')
@@ -117,7 +124,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // Selecting something linked selects its entry as well, so the address and the list beside the map follow.
   const entry = store.get(place.entryId)
-  const has = (x: Thing) => x.kind === 'scale' ? !!map.scale : [map.regions, map.places, map.roads].some((list) => list.some((y) => y.id === x.id))
+  const has = (x: Thing) => x.kind === 'scale' ? !!map.scale : x.kind === 'road' ? !!linkOf(map.roads, x.id) : [map.regions, map.places].some((list) => list.some((y) => y.id === x.id))
   const thing = useMemo((): Thing | null => {
     if (picked && picked.entryId === place.entryId && has(picked)) return picked
     if (!entry) return null
@@ -125,6 +132,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     const spot = map.places.find((p) => p.entryId === entry.id)
     return spot ? { kind: 'place', id: spot.id } : region ? { kind: 'region', id: region.id } : null
   }, [picked, place.entryId, entry, map])
+  const road = thing?.kind === 'road' ? linkOf(map.roads, thing.id) : undefined
   const region = thing?.kind === 'region' ? map.regions.find((r) => r.id === thing.id) : undefined
   const select = (next: Thing | null, from: WorldMap = map) => {
     const linked = [...from.regions, ...from.places].find((x) => x.id === next?.id)?.entryId
@@ -156,7 +164,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const setTool = (next: Tool) => {
     setToolNow(next)
     setPlacing(null)
-    setRoad([])
+    setPlanning([])
     setSaid('')
     setCrop(next === 'crop' ? map.frame : null)
     if (next === 'crop') setCamera(null)
@@ -200,19 +208,24 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }, [])
 
   // Roads
-  /** Where a new point of a road goes: on a place that is close, or else on another road. */
-  const roadPoint = (p: Point, tied = snap): RoadPoint => {
-    if (!tied) return roundPoint(p)
-    const near = nearestPlace(map, p, SNAP * k)
+  /** How close a road has to come to another to join it. */
+  const REACH = SNAP * 0.6 * k
+  /** Where a new point of a road goes: on a place that is close, or on another road. */
+  const roadPoint = (p: Point): RoadPoint => {
+    const near = snap && nearestPlace(map, p, SNAP * k)
     if (near) return { x: near.x, y: near.y, placeId: near.id }
-    const others = map.roads.flatMap((r) => r.points).map((q) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter(({ d }) => d < SNAP * 0.7 * k)
-    const joint = others.sort((a, b) => a.d - b.d)[0]?.q
-    return roundPoint(joint ?? p)
+    const node = map.roads.nodes.find((n) => Math.hypot(n.x - p.x, n.y - p.y) <= REACH)
+    if (node) return node
+    return roundPoint(nearestRoad(map.roads, p, REACH)?.at ?? p)
   }
+  const editRoads = (change: (net: RoadNet) => RoadNet) =>
+    edit((m) => {
+      const roads = change(m.roads)
+      return roads === m.roads ? m : { ...m, roads }
+    })
   const finishRoad = (points: RoadPoint[]) => {
-    setRoad([])
-    const made = newRoad(points)
-    if (made) edit((m) => ({ ...m, roads: [...m.roads, made] }))
+    setPlanning([])
+    editRoads((net) => addRoad(net, points, REACH))
   }
 
   // Places
@@ -236,16 +249,29 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // Painting
   const erasing = way === 'eraser'
+  const onLand = tool === 'regions' ? regionsOnLand : ground !== 'land' && ground !== null && groundOnLand
+  const strokeOf = (points: Point[]): Shape => natural(brushed(points, size), size, rugged / 100)
+  /** Going back and forth with a rugged brush leaves small gaps that nobody meant. */
+  const gap = size * size * 0.6
   const finishPaint = (points: Point[]) => {
-    const stroke = brushed(points, size)
-    if (tool === 'ground') return edit((m) => paintGround(m, erasing ? null : ground, stroke, onLand))
+    const stroke = strokeOf(points)
+    setSaid('')
+    if (tool === 'ground') {
+      if (erasing) return edit((m) => clearGround(m, stroke))
+      const next = paintGround(latest(), ground, stroke, onLand, gap)
+      if (onLand && JSON.stringify(next.ground) === JSON.stringify(latest().ground)) {
+        if (!points.some((p) => map.ground[ground!] && holds(map.ground[ground!]!, p))) setSaid(t('There is no land here. Paint plains first, or turn off "Only on land".'))
+        return
+      }
+      return edit(() => next)
+    }
     if (erasing) return edit((m) => eraseRegion(m, region?.id, stroke))
     if (region) {
       setAsked(asked + 1)
-      return edit((m) => paintRegion(m, region.id, stroke, onLand))
+      return edit((m) => paintRegion(m, region.id, stroke, onLand, gap))
     }
     const made = newRegion(latest())
-    edit(() => paintRegion(made.map, made.id, stroke, onLand))
+    edit(() => paintRegion(made.map, made.id, stroke, onLand, gap))
     select({ kind: 'region', id: made.id }, latest())
   }
   const fill = (p: Point) => {
@@ -273,7 +299,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }
   const remove = (x: Thing) => {
     edit((m) =>
-      x.kind === 'region' ? removeRegion(m, x.id) : x.kind === 'place' ? removePlace(m, x.id) : x.kind === 'road' ? { ...m, roads: m.roads.filter((r) => r.id !== x.id) } : { ...m, scale: undefined },
+      x.kind === 'region' ? removeRegion(m, x.id) : x.kind === 'place' ? removePlace(m, x.id) : x.kind === 'road' ? withoutRoad(m, x.id) : { ...m, scale: undefined },
     )
     select(null)
   }
@@ -289,7 +315,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     const key = e.key.toLowerCase()
     if (command && (key === 'z' || key === 'y')) {
       e.preventDefault()
-      if (road.length && key === 'z') return setRoad(road.slice(0, -1))
+      if (planning.length && key === 'z') return setPlanning(planning.slice(0, -1))
       return step(key === 'y' || e.shiftKey ? 'future' : 'past')
     }
     if (command) return
@@ -297,13 +323,13 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       e.preventDefault()
       return setSize(Math.round(Math.min(160, Math.max(4, size * (e.key === ']' ? 1.2 : 1 / 1.2)))))
     }
-    if (e.key === 'Enter' && road.length) return finishRoad(road)
+    if (e.key === 'Enter' && planning.length) return finishRoad(planning)
     if (e.key === 'Enter' && crop && !(e.target as Element).closest?.('button')) return applyCrop()
-    if (e.key === 'Backspace' && road.length) return setRoad(road.slice(0, -1))
-    if ((e.key === 'Delete' || e.key === 'Backspace') && thing && !road.length && !field) return remove(thing)
+    if (e.key === 'Backspace' && planning.length) return setPlanning(planning.slice(0, -1))
+    if ((e.key === 'Delete' || e.key === 'Backspace') && thing && !planning.length && !field) return remove(thing)
     if (e.key !== 'Escape') return
     if (drag) setDrag(null)
-    else if (road.length) setRoad([])
+    else if (planning.length) setPlanning([])
     else if (tool !== 'select') setTool('select')
     else select(null)
   }
@@ -325,9 +351,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // The pointer
   const lastClick = useRef({ x: 0, y: 0, time: 0 })
-  const click = (target: Element, p: Point) => {
-    const roadId = target.closest<SVGElement>('[data-road]')?.dataset.road
-    if (roadId) return select({ kind: 'road', id: roadId })
+  const click = (p: Point) => {
     if (!inFrame(map.frame, p)) return select(null)
     // Clicking the same spot again goes from a district to its province to its country.
     const chain = regionsAt(map, p)
@@ -344,7 +368,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       const p = toMap(onScreen(e))
       svg.current!.setPointerCapture(e.pointerId)
       setCard(null)
-      const pan = (): Drag => ({ does: 'pan', x: e.clientX, y: e.clientY, camera: cam, moved: false, target })
+      const pan = (): Drag => ({ does: 'pan', x: e.clientX, y: e.clientY, camera: cam, moved: false })
       const last = lastClick.current
       const twice = e.timeStamp - last.time < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6
       lastClick.current = { x: e.clientX, y: e.clientY, time: twice ? 0 : e.timeStamp }
@@ -355,9 +379,10 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       }
       if (tool === 'regions' || tool === 'ground') return way === 'bucket' ? fill(p) : setDrag({ does: 'paint', points: [p] })
       if (tool === 'roads') {
+        if (line === 'eraser') return setDrag({ does: 'unroad', points: [p] })
         if (line === 'freehand') return setDrag({ does: 'road', points: [p] })
-        if (twice) return finishRoad(road)
-        return setRoad([...road, roadPoint(p)])
+        if (twice) return finishRoad(planning)
+        return setPlanning([...planning, roadPoint(p)])
       }
       if (tool === 'places') {
         if (!inFrame(map.frame, p)) return
@@ -377,12 +402,17 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
         select({ kind: 'scale', id: 'scale' })
         return setTool('select')
       }
-      const point = target.closest<SVGElement>('[data-point]')?.dataset.point
-      if (point && thing?.kind === 'road') {
-        const index = Number(point)
-        const own = map.roads.find((r) => r.id === thing.id)!
-        if (twice && own.points.length > 2) return edit((m) => ({ ...m, roads: m.roads.map((r) => (r.id === own.id ? { ...r, points: r.points.toSpliced(index, 1) } : r)) }))
-        return setDrag({ does: 'point', road: thing.id, index, moved: false })
+      const node = target.closest<SVGElement>('[data-node]')?.dataset.node
+      if (node) {
+        if (twice) return editRoads((net) => removeNode(net, node))
+        return setDrag({ does: 'point', node, from: p, moved: false })
+      }
+      const link = target.closest<SVGElement>('[data-road]') && nearestRoad(map.roads, p, 20 * k)?.piece.link
+      if (link) {
+        const id = linkId(link)
+        // A road that is selected already bends where it is dragged.
+        if (road && stretchOf(map.roads, road).some((x) => x.link === link)) return setDrag({ does: 'bend', link: id, from: p, moved: false })
+        return select({ kind: 'road', id })
       }
       const spot = target.closest<SVGElement>('[data-place]')?.dataset.place
       if (spot) {
@@ -396,20 +426,19 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     onPointerMove: (e: Press) => {
       if (card && !(e.target as Element).closest('.event-flag')) setCard(null)
       const p = toMap(onScreen(e))
-      if (tool === 'regions' || tool === 'ground' || road.length) setCursor(p)
+      if (tool === 'regions' || tool === 'ground' || planning.length || (tool === 'roads' && line === 'eraser')) setCursor(p)
       if (!drag) return
       if (drag.does === 'pan') {
         if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return
         setCamera({ unit: k, left: drag.camera.left - (e.clientX - drag.x) * k, top: drag.camera.top - (e.clientY - drag.y) * k })
         if (!drag.moved) setDrag({ ...drag, moved: true })
-      } else if (drag.does === 'paint' || drag.does === 'road') {
+      } else if (drag.does === 'paint' || drag.does === 'road' || drag.does === 'unroad') {
         const last = drag.points.at(-1)!
         if (Math.hypot(p.x - last.x, p.y - last.y) > 1.5 * k) setDrag({ ...drag, points: [...drag.points, p] })
       } else if (drag.does === 'frame') setCrop(framed(drag.frame, drag.corner, { x: p.x - drag.from.x, y: p.y - drag.from.y }, ratioOf(ratio)))
       else {
         setCursor(p)
-        const from = drag.does === 'point' ? map.roads.find((r) => r.id === drag.road)!.points[drag.index] : drag.from
-        if (!drag.moved && Math.hypot(p.x - from.x, p.y - from.y) > 3 * k) setDrag({ ...drag, moved: true })
+        if (!drag.moved && Math.hypot(p.x - drag.from.x, p.y - drag.from.y) > 3 * k) setDrag({ ...drag, moved: true })
       }
     },
     onPointerUp: (e: Press) => {
@@ -418,19 +447,25 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       if (!d) return
       const p = toMap(onScreen(e))
       if (d.does === 'pan') {
-        if (!d.moved && e.button === 0 && tool === 'select') click(d.target, p)
+        if (!d.moved && e.button === 0 && tool === 'select') click(p)
       } else if (d.does === 'paint') finishPaint(d.points)
       else if (d.does === 'road') {
         const points: RoadPoint[] = snap ? snapped(map, d.points, SNAP * k) : d.points
-        const ends = points.map((q, i) => (!q.placeId && (i === 0 || i === points.length - 1) ? roadPoint(q) : q))
-        finishRoad(thinned(ends, 2.5 * k, (q) => !!q.placeId))
+        finishRoad(thinned(points, 2.5 * k, (q) => !!q.placeId))
+      } else if (d.does === 'unroad') editRoads((net) => eraseRoads(net, brushed(d.points, roadEraser)))
+      else if (d.does === 'bend' && d.moved) {
+        const next = shown
+        edit(() => next)
+        // The bend made two links out of the one that was selected.
+        const at = nearestRoad(next.roads, p, 30 * k)
+        if (at) select({ kind: 'road', id: linkId(at.piece.link) }, next)
       } else if (d.does !== 'frame' && d.moved) edit(() => shown)
     },
     onPointerCancel: () => setDrag(null),
     onPointerLeave: () => !drag && setCursor(null),
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
-      if (road.length) finishRoad(road)
+      if (planning.length) finishRoad(planning)
     },
   }
 
@@ -439,7 +474,13 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     if (!drag || !cursor || !('moved' in drag) || !drag.moved) return map
     const p = { x: Math.min(map.frame.left + map.frame.width, Math.max(map.frame.left, cursor.x)), y: Math.min(map.frame.top + map.frame.height, Math.max(map.frame.top, cursor.y)) }
     if (drag.does === 'place') return movePlace(map, drag.id, p)
-    if (drag.does === 'point') return { ...map, roads: map.roads.map((r) => (r.id === drag.road ? { ...r, points: r.points.map((q, i) => (i === drag.index ? roadPoint(p) : q)) } : r)) }
+    const spot = snap && nearestPlace(map, p, SNAP * k)
+    const to = spot ? { x: spot.x, y: spot.y, placeId: spot.id } : p
+    if (drag.does === 'point') return { ...map, roads: moveNode(map.roads, drag.node, to, REACH) }
+    if (drag.does === 'bend') {
+      const made = split(map.roads, linkOf(map.roads, drag.link)!, drag.from)
+      return { ...map, roads: moveNode(made.net, made.id, to, 0) }
+    }
     if (drag.does === 'scale' && map.scale) {
       const by = { x: p.x - drag.from.x, y: p.y - drag.from.y }
       return { ...map, scale: { ...map.scale, ...(drag.part === 'end' ? { length: Math.round(Math.max(10, drag.length + by.x)) } : roundPoint({ x: drag.x + by.x, y: drag.y + by.y })) } }
@@ -472,6 +513,9 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }
 
   const { frame } = shown
+  const roads = useMemo(() => piecePath(piecesOf(shown.roads)), [shown.roads])
+  const shownRoad = road && (linkOf(shown.roads, linkId(road)) ?? (cursor ? nearestRoad(shown.roads, cursor, 40 * k)?.piece.link : undefined))
+  const stretch = shownRoad && stretchOf(shown.roads, shownRoad)
   const inside = (p: Point) => !!crop || inFrame(frame, p)
   // The first class goes on top, because its borders are the widest.
   const tiers = shown.regions.map((r) => ({ r, tier: tierOf(shown, r.id) })).sort((a, b) => b.tier - a.tier)
@@ -482,14 +526,14 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   }, [map.regions, map.places])
   const painting = tool === 'regions' || tool === 'ground'
   const paintColour = tool === 'regions' ? { 'data-colour': erasing ? 8 : region ? colourOf(map, region) : 4 } : { 'data-ground': erasing || !ground ? 'ocean' : ground }
-  const planned = [...road, ...(road.length && cursor ? [roadPoint(cursor)] : [])]
+  const planned = [...planning, ...(planning.length && cursor ? [roadPoint(cursor)] : [])]
   const found = event ? [...map.regions, ...map.places].filter((x) => x.entryId && involved.has(x.entryId)).length : 0
   const label = (e: Entry | undefined, otherwise: string) => (e ? mainName(e, lang) : otherwise)
   const hint =
     said ||
     (placing && t('Click where {name} goes. Esc cancels.', { name: label(store.get(placing), '') })) ||
     (tool === 'scale' && !map.scale && t('Click where the scale goes.')) ||
-    (tool === 'roads' && line === 'points' && (road.length ? t('Double-click or press Enter to finish. Backspace takes back the last point.') : t('Click to place the points of the road.'))) ||
+    (tool === 'roads' && line === 'points' && (planning.length ? t('Double-click or press Enter to finish. Backspace takes back the last point.') : t('Click to place the points of the road.'))) ||
     (event && `${titleOf(event, lang)} · ${found ? t('{n} of those involved are on this map', { n: found }) : t('Nobody involved is on this map')}`)
 
   return (
@@ -545,19 +589,18 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               ))}
               {region && region.shape.length > 0 && <path className="chosen-border" d={pathOf(region.shape)} strokeWidth={(borderOf(tierOf(map, region.id)) + 3.5) * k} />}
               {tiers.map(({ r }) => r.entryId && involved.has(r.entryId) && <path key={r.id} className="involved-border" d={pathOf(r.shape)} strokeWidth={3 * k} />)}
-              {shown.roads.map((r) => {
-                const d = curvePath(r.points)
-                return (
-                  <g key={r.id} className="road" data-road={r.id} data-selected={(thing?.kind === 'road' && thing.id === r.id) || undefined}>
-                    <path className="hit" d={d} strokeWidth={14 * k} />
-                    <path className="bed" d={d} strokeWidth={4.5 * k} />
-                    <path className="way" d={d} strokeWidth={2 * k} />
-                  </g>
-                )
-              })}
+              {roads && (
+                <g className="road" data-road="">
+                  <path className="hit" d={roads} strokeWidth={14 * k} />
+                  <path className="bed" d={roads} strokeWidth={4.5 * k} />
+                  <path className="way" d={roads} strokeWidth={2 * k} />
+                </g>
+              )}
+              {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * k} />}
               {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * k} />}
               {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * k} />}
-              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={erasing || undefined} d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}h.01`} strokeWidth={size * 2} />}
+              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={erasing || undefined} d={toPath(strokeOf(drag.points))} />}
+              {drag?.does === 'unroad' && <path className="paint" data-erase="" d={toPath(brushed(drag.points, roadEraser))} />}
             </g>
             {shown.scale && inside(shown.scale) && <ScaleBar map={shown} k={k} selected={thing?.kind === 'scale'} />}
             {tiers.toReversed().map(({ r, tier }) => <RegionName key={r.id} region={r} at={spots.get(r.id)} tier={tier} k={k} name={label(store.get(r.entryId), t('Unnamed region'))} linked={!!r.entryId} inside={inside}>{(at) => flag(at, r.entryId)}</RegionName>)}
@@ -578,8 +621,11 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               )
             })}
             {shown.places.filter(inside).map((p) => <g key={p.id}>{flag({ x: p.x + PLACE * 0.75 * k, y: p.y - PLACE * 0.75 * k }, p.entryId)}</g>)}
-            {thing?.kind === 'road' && tool === 'select' && shown.roads.find((r) => r.id === thing.id)?.points.map((p, i) => <circle key={i} className="road-point" data-point={i} data-tied={!!p.placeId || undefined} cx={p.x} cy={p.y} r={5 * k} strokeWidth={1.5 * k} />)}
+            {road && tool === 'select' && networkOf(shown.roads, shownRoad ?? shown.roads.links[0]).nodes.filter((n) => !n.placeId).map((n) => (
+              <circle key={n.id} className="road-point" data-node={n.id} data-beside={!stretch?.some((x) => x.link.includes(n.id)) || undefined} cx={n.x} cy={n.y} r={5 * k} strokeWidth={1.5 * k} />
+            ))}
             {planned.map((p, i) => <circle key={i} className="road-point" data-tied={!!p.placeId || undefined} cx={p.x} cy={p.y} r={4 * k} strokeWidth={1.5 * k} />)}
+            {tool === 'roads' && line === 'eraser' && cursor && <circle className="brush-ring" cx={cursor.x} cy={cursor.y} r={roadEraser} strokeWidth={1.2 * k} />}
             {painting && way !== 'bucket' && cursor && <circle className="brush-ring" cx={cursor.x} cy={cursor.y} r={size} strokeWidth={1.2 * k} />}
             {crop && <CropFrame frame={crop} around={{ ...cam, width: view.width * k, height: view.height * k }} k={k} />}
           </svg>
@@ -598,14 +644,21 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
                       <input type="range" min={4} max={160} value={size} onChange={(e) => setSize(e.target.valueAsNumber)} />
                     </label>
                   )}
-                  {way === 'brush' && (
+                  {way !== 'bucket' && (
+                    <label title={t('How uneven the edge of the brush is, like a real coast')}>
+                      {t('Rugged edge')}
+                      <input type="range" min={0} max={100} value={rugged} onChange={(e) => setRugged(e.target.valueAsNumber)} />
+                    </label>
+                  )}
+                  {way === 'brush' && (tool === 'regions' || (ground && ground !== 'land')) && (
                     <label className="check" title={t('Paints only where there is land already, up to the coast')}>
-                      <input type="checkbox" checked={onLand} onChange={(e) => setOnLand(e.target.checked)} />
+                      <input type="checkbox" checked={onLand} onChange={(e) => (tool === 'regions' ? setRegionsOnLand : setGroundOnLand)(e.target.checked)} />
                       {t('Only on land')}
                     </label>
                   )}
                 </>
               )}
+              {tool === 'ground' && erasing && <p className="quiet">{t('Clears forest, snow, lakes and so on. The land and its regions stay.')}</p>}
               {tool === 'ground' && !erasing && (
                 <div className="swatches" role="group" aria-label={t('Ground')}>
                   {[...GROUNDS, null].map((g) => (
@@ -637,11 +690,19 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
                   <div className="switch">
                     <button aria-pressed={line === 'freehand'} onClick={() => setLine('freehand')}>{t('Freehand')}</button>
                     <button aria-pressed={line === 'points'} onClick={() => setLine('points')}>{t('Point by point')}</button>
+                    <button aria-pressed={line === 'eraser'} onClick={() => { setLine('eraser'); setPlanning([]) }}>{t('Eraser')}</button>
                   </div>
-                  <label className="check">
-                    <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
-                    {t('Snap to places')}
-                  </label>
+                  {line === 'eraser' ? (
+                    <label>
+                      {t('Size')}
+                      <input type="range" min={3} max={80} value={roadEraser} onChange={(e) => setRoadEraser(e.target.valueAsNumber)} />
+                    </label>
+                  ) : (
+                    <label className="check">
+                      <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />
+                      {t('Snap to places')}
+                    </label>
+                  )}
                 </>
               )}
               {crop && <CropOptions ratio={ratio} onRatio={(next) => { setRatio(next); const r = ratioOf(next); if (r) setCrop(cropped(crop, r)) }} onApply={applyCrop} onCancel={() => { setTool('select'); setCamera(null) }} />}
@@ -676,6 +737,10 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     </div>
   )
 }
+
+/** The link that a selected road goes by. */
+const linkOf = (net: RoadNet, id: string) => net.links.find((l) => linkId(l) === id)
+const withoutRoad = (map: WorldMap, id: string): WorldMap => ({ ...map, roads: removeLinks(map.roads, stretchOf(map.roads, linkOf(map.roads, id)!).map((x) => x.link)) })
 
 /** Roughly how wide a name is in pixels. */
 const nameWidth = (name: string, size: number) => [...name].reduce((w, c) => w + (c > '\u2e80' ? 1.05 : 0.6), 0) * size

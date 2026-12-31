@@ -1,11 +1,12 @@
 import { blankMap, eraseRegion, fillRegion, paintGround, paintRegion, setCapital, type Ground, type MapPlace, type WorldMap } from './atlas'
-import { brushed, curves, type Point } from './shapes'
+import { addRoad, NO_ROADS, type RoadPoint } from './roads'
+import { brushed, curves, natural, type Point } from './shapes'
 
 /** The map of the sample world, painted with the same brushes a user has. */
 
 type Stroke = [radius: number, ...points: [x: number, y: number][]]
 
-/** Paints the way a hand does, which is never quite straight. It is the same every time. */
+/** Paints with the edge a brush has. It is the same every time. */
 function stroke([radius, ...points]: Stroke) {
   const path = points.map(([x, y]): Point => ({ x, y }))
   const dots = path.length < 2 ? path : curves(path).flatMap(([a, b, c, d]) => {
@@ -16,8 +17,7 @@ function stroke([radius, ...points]: Stroke) {
       return { x: on('x'), y: on('y') }
     })
   })
-  const shake = radius * 0.2
-  return brushed(dots.map(({ x, y }) => ({ x: x + Math.sin(x * 0.71 + y * 1.93) * shake, y: y + Math.sin(x * 1.37 - y * 0.83) * shake })), radius)
+  return natural(brushed(dots, radius), radius, 0.6)
 }
 
 const GROUND: [Ground, Stroke][] = [
@@ -55,6 +55,14 @@ const at = (id: string) => {
   return { x, y, placeId: id }
 }
 
+const ROADS: RoadPoint[][] = [
+  [at('harbour'), { x: 470, y: 720 }, { x: 540, y: 580 }, at('askeford')],
+  [at('askeford'), at('drying'), { x: 600, y: 290 }, at('shelf'), at('camp')],
+  [at('askeford'), { x: 780, y: 410 }, at('orrery')],
+  // It meets the coast road on its way.
+  [at('camp'), { x: 372, y: 400 }, { x: 430, y: 520 }, { x: 540, y: 580 }],
+]
+
 export function sampleMap(): WorldMap {
   let map: WorldMap = {
     ...blankMap('The river country'),
@@ -67,21 +75,19 @@ export function sampleMap(): WorldMap {
       { id: 'crew', entryId: 'crew', parentId: 'wardens', shape: [] },
     ],
     places: PLACES,
-    roads: [
-      { id: 'coast-road', points: [at('harbour'), { x: 470, y: 720 }, { x: 540, y: 580 }, at('askeford')] },
-      { id: 'ice-road', points: [at('askeford'), at('drying'), { x: 600, y: 290 }, at('shelf'), at('camp')] },
-      { id: 'park-road', points: [at('askeford'), { x: 780, y: 410 }, at('orrery')] },
-    ],
+    roads: ROADS.reduce((net, road) => addRoad(net, road, 8), NO_ROADS),
   }
-  for (const [ground, s] of GROUND) map = paintGround(map, ground, stroke(s))
+  for (const [ground, s] of GROUND) map = paintGround(map, ground, stroke(s), ground !== 'land', s[0] ** 2 * 0.6)
   const paint = (id: string, s: Stroke) => {
-    map = paintRegion(map, id, stroke(s), true)
+    map = paintRegion(map, id, stroke(s), true, s[0] ** 2 * 0.6)
   }
   paint('hallin', [150, [960, 260], [1040, 400], [1240, 420], [1080, 620], [980, 700], [1000, 800]])
+  paint('hallin', [60, [860, 330], [900, 340]])
   paint('hallin', [120, [1240, 250], [1360, 520]])
   // The rest of the land, and the island, go to the Free Towns. The ice belongs to nobody.
   map = fillRegion(map, 'towns', { x: 480, y: 500 }) ?? map
   map = fillRegion(map, 'towns', { x: 190, y: 820 }) ?? map
+  map = eraseRegion(map, undefined, stroke([90, [300, 20], [1400, 20]]))
   map = eraseRegion(map, undefined, stroke([95, [230, 90], [420, 95], [620, 90], [860, 120], [1100, 95], [1400, 120]]))
   paint('wardens', [95, [340, 300], [520, 340], [650, 320]])
   paint('crew', [62, [380, 250], [580, 240]])

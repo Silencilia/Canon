@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  blankMap, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, landOf, movePlace, newRegion, newRoad, paintGround, paintRegion, regionByRelations,
+  blankMap, capitalOf, clearGround, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, landOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
 import { sampleWorld } from '../src/data/sample'
-import { areaOf, brushed, curveLength, cut, holds, overlap, parts, thinned, type Shape } from '../src/data/shapes'
+import { addRoad, eraseRoads, lengthOf, linkId, moveNode, networkOf, NO_ROADS, piecesOf, removeNode, stretchOf } from '../src/data/roads'
+import { areaOf, brushed, curveLength, cut, depths, holds, natural, overlap, parts, thinned, type Shape } from '../src/data/shapes'
 import { CodexStore } from '../src/data/store'
 import type { Repository } from '../src/data/repository'
 import { framed } from '../src/ui/AtlasView'
@@ -67,6 +68,15 @@ describe('regions', () => {
     sound(map)
     expect(regionsAt(map, { x: 320, y: 300 }).map((r) => r.id)).toEqual(['b'])
   })
+  it('make every region around them grow when painted past its border', () => {
+    let map = countries()
+    map = { ...map, regions: [...map.regions, { id: 'q', parentId: 'p', shape: [] }] }
+    for (const onLand of [false, true]) {
+      const next = paintRegion(paintGround(map, 'land', line([300, 300], [300, 700])), 'q', natural(line([300, 300], [300, 650]), 50, 0.6), onLand, 1000)
+      sound(next)
+      expect(regionsAt(next, { x: 300, y: 620 }).map((r) => r.id)).toEqual(['a', 'p', 'q'])
+    }
+  })
   it('get their class from who they belong to', () => {
     let map = countries()
     expect(['a', 'p'].map((id) => tierOf(map, id))).toEqual([1, 2])
@@ -111,9 +121,10 @@ describe('regions', () => {
     for (let i = 0; i < 120; i++) {
       const id = ids[next(ids.length)]
       const from = { x: next(1600), y: next(1000) }
-      const stroke = brushed([from, { x: from.x + next(300) - 150, y: from.y + next(300) - 150 }], 10 + next(90))
+      const size = 10 + next(90)
+      const stroke = natural(brushed([from, { x: from.x + next(300) - 150, y: from.y + next(300) - 150 }], size), size, 0.6)
       const what = next(10)
-      map = what < 6 ? paintRegion(map, id, stroke, what === 0) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? paintGround(map, null, stroke) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
+      map = what < 6 ? paintRegion(map, id, stroke, what === 0, 2000) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? paintGround(map, null, stroke) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
       if (i % 10 === 9) sound(map)
     }
     expect(areaOf(landOf(map))).toBeGreaterThan(100000)
@@ -124,7 +135,33 @@ describe('regions', () => {
   })
 })
 
+describe('a natural edge', () => {
+  it('stays about where the brush was, is the same every time, and is much longer', () => {
+    const [plain, coast] = [dab(300, 300), natural(dab(300, 300), 100, 0.6)]
+    expect(natural(dab(300, 300), 100, 0.6)).toEqual(coast)
+    expect(areaOf(coast) / areaOf(plain)).toBeCloseTo(1, 0)
+    expect(coast[0].length).toBeGreaterThan(plain[0].length)
+    expect(natural(plain, 100, 0)).toBe(plain)
+  })
+  it('knows how deep inside a point is', () => {
+    const deep = depths(dab(300, 300), 2)
+    expect(deep({ x: 300, y: 300 }) / 100).toBeCloseTo(1, 0)
+    expect(deep({ x: 390, y: 300 })).toBeLessThan(15)
+    expect(deep({ x: 410, y: 300 })).toBe(0)
+  })
+})
+
 describe('the ground', () => {
+  it('that is cleared is plain land, in the same region, and the coast stays', () => {
+    let map = paintGround(countries(), 'forest', dab(300, 300, 50), true)
+    map = paintGround(map, 'water', dab(400, 300, 30), true)
+    const before = areaOf(landOf(map)) + areaOf(map.ground.water!)
+    const next = clearGround(map, line([300, 300], [2000, 300]))
+    expect(areaOf(next.ground.forest ?? [])).toBeLessThan(areaOf(map.ground.forest!) / 10)
+    expect(next.ground.water).toBeUndefined()
+    expect(areaOf(landOf(next)) / before).toBeCloseTo(1, 3)
+    expect(next.regions).toEqual(map.regions)
+  })
   it('has one kind at each spot, and ocean where there is none', () => {
     let map = paintGround(blankMap(''), 'land', dab(300, 300))
     map = paintGround(map, 'forest', dab(300, 300, 50))
@@ -143,7 +180,7 @@ describe('the ground', () => {
     expect(regionsAt(paintGround(countries(), null, dab(300, 300)), { x: 300, y: 300 })).toEqual([])
   })
   it('keeps every drawing where it was when more is painted', () => {
-    const how = { gap: 20, margin: 4 }
+    const how = { gap: 20, margin: 4, kinds: 2 }
     const before = scattered(dab(300, 300), how)
     const after = new Set(scattered(line([300, 300], [600, 300]).concat(dab(300, 300)).slice(1), how).map((p) => `${p.x} ${p.y}`))
     expect(before.length).toBeGreaterThan(20)
@@ -164,10 +201,53 @@ describe('places and roads', () => {
     const map = withCity()
     const points = snapped(map, [{ x: 296, y: 300 }, { x: 304, y: 300 }, { x: 600, y: 350 }, { x: 895, y: 300 }], 10)
     expect(points.map((p) => p.placeId)).toEqual(['c', undefined, 'm'])
-    const next = movePlace({ ...map, roads: [newRoad(points)!] }, 'c', { x: 250, y: 260 })
-    expect(next.roads[0].points[0]).toEqual({ x: 250, y: 260, placeId: 'c' })
-    expect(removePlace(next, 'c').roads[0].points[0]).toEqual({ x: 250, y: 260 })
-    expect(newRoad([{ x: 1, y: 1 }, { x: 1, y: 1 }])).toBeNull()
+    const next = movePlace({ ...map, roads: addRoad(NO_ROADS, points, 10) }, 'c', { x: 250, y: 260 })
+    expect(next.roads.nodes[0]).toMatchObject({ x: 250, y: 260, placeId: 'c' })
+    expect(removePlace(next, 'c').roads.nodes[0]).not.toHaveProperty('placeId')
+    expect(addRoad(NO_ROADS, [{ x: 1, y: 1 }, { x: 1, y: 1 }], 10)).toBe(NO_ROADS)
+  })
+})
+
+describe('the road network', () => {
+  const across = addRoad(NO_ROADS, [{ x: 0, y: 100 }, { x: 200, y: 100 }], 5)
+  const cross = addRoad(across, [{ x: 100, y: 0 }, { x: 100, y: 200 }], 5)
+  const degree = (net: typeof cross, id: string) => net.links.filter((l) => l.includes(id)).length
+  it('joins roads where they cross and where they touch', () => {
+    expect(cross.nodes).toHaveLength(5)
+    expect(cross.links).toHaveLength(4)
+    expect(cross.nodes.filter((n) => degree(cross, n.id) === 4)).toMatchObject([{ x: 100, y: 100 }])
+    const tee = addRoad(across, [{ x: 60, y: 200 }, { x: 60, y: 103 }], 5)
+    expect(tee.nodes.filter((n) => degree(tee, n.id) === 3)).toMatchObject([{ x: 60, y: 100 }])
+    // Segment by segment is the same as in one go.
+    const parts = addRoad(across, [{ x: 200, y: 100 }, { x: 300, y: 150 }], 5)
+    expect(parts.nodes).toHaveLength(3)
+    expect(stretchOf(parts, parts.links[0])).toHaveLength(2)
+  })
+  it('does not double a road that is drawn over itself', () => {
+    expect(addRoad(across, [{ x: 1, y: 101 }, { x: 199, y: 99 }], 5).links).toHaveLength(1)
+  })
+  it('crosses one road twice, and closes a loop', () => {
+    const bow = addRoad(across, [{ x: 50, y: 50 }, { x: 100, y: 150 }, { x: 150, y: 50 }], 5)
+    expect(bow.nodes.filter((n) => degree(bow, n.id) === 4)).toHaveLength(2)
+    const loop = addRoad(NO_ROADS, [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 2, y: 2 }], 5)
+    expect([loop.nodes.length, loop.links.length]).toEqual([3, 3])
+    expect(piecesOf(loop)).toHaveLength(3)
+  })
+  it('loses what is erased and keeps the rest joined', () => {
+    const cutOnce = eraseRoads(cross, dab(50, 100, 10))
+    expect(lengthOf(piecesOf(cutOnce))).toBeCloseTo(380, -1)
+    expect(networkOf(cutOnce, cutOnce.links.find((l) => cutOnce.nodes.find((n) => n.id === l[0] && n.y === 0))!).pieces).toHaveLength(4)
+    expect(eraseRoads(cross, dab(500, 500, 10))).toBe(cross)
+    const middle = cross.nodes.find((n) => n.x === 100 && n.y === 100)!
+    expect(removeNode(cross, middle.id)).toEqual(NO_ROADS)
+  })
+  it('joins a point that is dragged onto another road', () => {
+    const two = addRoad(across, [{ x: 50, y: 300 }, { x: 50, y: 200 }], 5)
+    const end = two.nodes.find((n) => n.y === 200)!
+    const next = moveNode(two, end.id, { x: 51, y: 102 }, 5)
+    expect(next.links).toHaveLength(3)
+    expect(new Set(next.links.map(linkId)).size).toBe(3)
+    expect(networkOf(next, next.links[0]).nodes).toHaveLength(4)
   })
 })
 

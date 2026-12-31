@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { capitalOf, colourOf, distanceText, isSettlement, PLACE_ICONS, regionByRelations, regionsAt, regionsWithin, roadLength, setCapital, setParent, tierOf, type MapPlace, type MapRegion, type WorldMap } from '../data/atlas'
+import { capitalOf, colourOf, distanceText, isSettlement, PLACE_ICONS, regionByRelations, regionsAt, regionsWithin, setCapital, setParent, tierOf, type MapPlace, type MapRegion, type WorldMap } from '../data/atlas'
 import { formatRange } from '../data/dates'
+import { lengthOf, linkId, networkOf, removeLinks, stretchOf, type Piece } from '../data/roads'
 import { langFor, textIn } from '../data/text'
 import { classOf, mainName, titleOf, typeName, type Entry } from '../data/types'
 import type { ClassId } from '../data/taxonomy'
@@ -46,23 +47,45 @@ interface Props {
 
 /** What is selected on the map, or else the map itself. */
 export function AtlasPanel(props: Props) {
-  const { store, world, place } = useCanon()
+  const { store, world, place, lang } = useCanon()
   const { map, thing, select, onPlace } = props
   const region = thing?.kind === 'region' && map.regions.find((r) => r.id === thing.id)
   const spot = thing?.kind === 'place' && map.places.find((p) => p.id === thing.id)
-  const road = thing?.kind === 'road' && map.roads.find((r) => r.id === thing.id)
+  const road = thing?.kind === 'road' && map.roads.links.find((l) => linkId(l) === thing.id)
   const entry = store.get(place.entryId)
   if (region) return <RegionPanel key={region.id} {...props} region={region} />
   if (spot) return <PlacePanel key={spot.id} {...props} spot={spot} />
   if (road) {
-    const ends = [road.points[0], road.points.at(-1)!].map((p) => store.get(map.places.find((x) => x.id === p.placeId)?.entryId))
+    const stretch = stretchOf(map.roads, road)
+    const whole = networkOf(map.roads, road)
+    const joined = whole.nodes.flatMap((n) => map.places.find((x) => x.id === n.placeId) ?? [])
+    const far = (pieces: Piece[]) => distanceText(map, lengthOf(pieces))
     return (
       <Side label={t('Road')} onClose={() => select(null)}>
         <h2 className="peek-title">{t('Road')}</h2>
-        {ends.some(Boolean) && <p className="chips">{ends.flatMap((e) => (e ? [<EntryChip key={e.id} entry={e} />] : []))}</p>}
-        <p className="fact">{distanceText(map, roadLength(road)) ?? <span className="quiet">{t('Add a scale to the map to see how long it is.')}</span>}</p>
-        <p className="quiet">{t('Drag its points to change it. Double-click a point to take it out.')}</p>
-        <button className="text danger" onClick={() => props.remove(thing!)}>{t('Delete this road')}</button>
+        {map.scale ? (
+          <p className="fact">
+            {t('This stretch: {length}', { length: far(stretch)! })}
+            <br />
+            {t('All roads joined to it: {length}', { length: far(whole.pieces)! })}
+          </p>
+        ) : (
+          <p className="quiet">{t('Add a scale to the map to see how long it is.')}</p>
+        )}
+        {joined.length > 0 && (
+          <section>
+            <h3>{t('Places it joins')}</h3>
+            {joined.map((x) => {
+              const e = store.get(x.entryId)
+              return <button key={x.id} className="row" onClick={() => select({ kind: 'place', id: x.id })}><span><PlaceSign icon={x.icon} size={16} />{e ? titleOf(e, lang) : t('Unnamed place')}</span></button>
+            })}
+          </section>
+        )}
+        <p className="quiet">{t('Drag a point to move it, or the road itself to bend it. Double-click a point to take it out, along with the road on both sides of it.')}</p>
+        <p className="actions">
+          <button className="text danger" onClick={() => props.remove(thing!)}>{t('Delete this stretch')}</button>
+          {whole.pieces.length > stretch.length && <button className="text danger" onClick={() => { props.edit((m) => ({ ...m, roads: removeLinks(m.roads, whole.pieces.map((x) => x.link)) })); select(null) }}>{t('Delete all roads joined to it')}</button>}
+        </p>
       </Side>
     )
   }

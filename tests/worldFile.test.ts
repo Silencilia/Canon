@@ -139,7 +139,8 @@ describe('a file that is not quite right', () => {
       id: 'm', name: '', frame: { left: 0, top: 0, width: 1600, height: 1000 },
       regions: [{ id: 'r', shape }, { id: 's', parentId: 'r', capitalId: 'p', shape }],
       places: [{ id: 'p', entryId: 'a', icon: 'area', x: 1, y: 2 }],
-      roads: [{ id: 'two', points: [{ x: 1, y: 2, placeId: 'p' }, { x: 9, y: 9 }] }],
+      // The first maps had separate roads, which become one network.
+      roads: { nodes: [{ id: '1', x: 1, y: 2, placeId: 'p' }, { id: '2', x: 9, y: 9 }], links: [['1', '2']] },
       ground: { forest: shape },
     }])
   })

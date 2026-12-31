@@ -78,11 +78,12 @@ An entry can have two pictures, and each is set on its own:
 
 Maps stand above the places in the **Places** tab, and a world can have several. A map keeps only shapes and points. Names, texts and events belong to the entries that its parts are linked to.
 
-- **Land.** Whatever is not painted is ocean. Plains, mountains, hills, forest, marsh, desert, snow and lakes are painted with a brush, or with a bucket that fills up to the nearest border. The drawings on them follow from the painted area.
-- **Regions** are countries, provinces, city states and the like. Painting one on ocean makes land. Typing a name after painting links it to an entry, or makes a new one. **Belongs to** puts a region inside another one, and its border follows from that: first class is the thickest, and each class below is thinner. A region always covers what is inside it, and regions that are not inside one another never overlap, so painting one takes the land from its neighbour.
+- **Land.** Whatever is not painted is ocean. Plains, mountains, hills, forest, marsh, desert, snow and lakes are painted with a brush, or with a bucket that fills up to the nearest border. The drawings on them follow from the painted area, with the highest peaks in the middle of a range. The eraser clears what is on the land and never the land itself: only painting **Ocean** does that.
+- **Rugged edge** says how much the edge of a brush looks like a real coast. The noise that shapes it belongs to the spot on the map, so strokes over the same spot fit together.
+- **Regions** are countries, provinces, city states and the like. Painting one on ocean makes land. Typing a name after painting links it to an entry, or makes a new one. **Belongs to** puts a region inside another one, and its border follows from that: first class is the thickest, and each class below is thinner. A region always covers what is inside it, so painting a province past its country's border makes the country grow, and regions that are not inside one another never overlap, so painting one takes the land from its neighbour.
 - What belongs to what on the map is separate from the relations, so that a layout can be tried out freely. A group that is already part of another one on the map goes into it when it is linked, and one click adds the relation the other way.
 - **Places** are nodes with a sign. They can also be dragged onto the map from the list. A city, village, fortress or port can be the capital of any region around it.
-- **Roads** are drawn freehand or point by point, and are one smooth curve. They snap to places nearby, unless that is turned off, and follow a place that is moved.
+- **Roads** are drawn freehand or point by point, and are one network: a road that touches or crosses another joins it. They snap to places nearby, unless that is turned off, and follow a place that is moved. The road eraser, and taking out a point, remove that part from the network.
 - **Scale** puts a bar on the map and says what its length stands for. Dragging its end changes the scale and never the map. Roads then say how long they are.
 - **Crop** cuts the map to a proportion. What is outside is kept, and comes back when the frame is made larger.
 - **Events** that involve something on the map are red flags beside it. Selecting one, or pointing at it in the list, marks everyone involved who is on the map.
@@ -128,7 +129,7 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/art.ts` reads and changes the versions of an entry's concept art.
 - `src/data/forms.ts` reads and changes the forms of a character.
 - `src/data/staging.ts` works out who and what is in a place, and `copy.ts` writes characters and places as text to hand over.
-- `src/data/atlas.ts` holds maps and every change to them, and `shapes.ts` the areas and curves they are made of.
+- `src/data/atlas.ts` holds maps and every change to them, `roads.ts` their network of roads, and `shapes.ts` the areas and curves they are made of.
 - `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.

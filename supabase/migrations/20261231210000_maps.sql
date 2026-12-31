@@ -14,8 +14,8 @@ create table public.maps (
   regions jsonb not null default '[]',
   -- [{id, entryId, icon, x, y}]
   places jsonb not null default '[]',
-  -- [{id, points: [{x, y, placeId}]}]
-  roads jsonb not null default '[]',
+  -- One network: {nodes: [{id, x, y, placeId}], links: [[id, id]]}.
+  roads jsonb not null default '{"nodes": [], "links": []}',
   -- {kind: shape}. Wherever there is none, there is ocean.
   ground jsonb not null default '{}',
   primary key (world_id, id)

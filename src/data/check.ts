@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { t } from '../i18n'
-import { FRAME, GROUNDS, PLACE_ICONS, regionsAbove, type MapPlace, type MapRegion, type MapRoad, type PlaceIcon, type RoadPoint, type WorldMap } from './atlas'
+import { FRAME, GROUNDS, PLACE_ICONS, regionsAbove, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap } from './atlas'
+import { addRoad, NO_ROADS, type RoadLink, type RoadNet, type RoadNode, type RoadPoint } from './roads'
 import { artOf, withArt } from './art'
 import { SEXES, withForms, withWord, WORD_FIELDS } from './forms'
 import type { Calendar, Precision, WorldDate } from './dates'
@@ -313,14 +314,28 @@ export function checked(file: World): { world: World; dropped: number } {
       delete r.parentId
       dropped++
     }
-    const roads = items(m.roads, (r, id): MapRoad | undefined => {
-      const points = (Array.isArray(r.points) ? r.points : []).map((p: unknown): RoadPoint => {
-        const at = point(p)
-        const placeId = place((p as Loose).placeId)
-        return placeId ? { ...at, placeId } : at
+    const tied = (p: unknown): RoadPoint => {
+      const at = point(p)
+      const placeId = place((p as Loose).placeId)
+      return placeId ? { ...at, placeId } : at
+    }
+    const network = (value: unknown): RoadNet => {
+      // The first maps had a list of separate roads.
+      if (Array.isArray(value)) return value.reduce((net: RoadNet, r) => addRoad(net, isObject(r) && Array.isArray(r.points) ? r.points.map(tied) : [], 8), NO_ROADS)
+      if (!isObject(value)) return NO_ROADS
+      const nodes = items(value.nodes, (n, id): RoadNode => ({ id, ...tied(n) }))
+      const node = oneOf(nodes)
+      const seen = new Set<string>()
+      const links = (Array.isArray(value.links) ? value.links : []).flatMap((l: unknown): RoadLink[] => {
+        if (!Array.isArray(l)) return []
+        const [from, to] = [node(l[0]), node(l[1])]
+        if (!from || !to || from === to || seen.has(`${from} ${to}`)) return []
+        seen.add(`${from} ${to}`).add(`${to} ${from}`)
+        return [[from, to]]
       })
-      return points.length < 2 ? undefined : { id, points }
-    })
+      return { nodes, links }
+    }
+    const roads = network(m.roads)
     const { frame, scale } = m
     const long = (n: unknown): n is number => isNumber(n) && n > 0
     return {
