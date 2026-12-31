@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as Press } from 'react'
 import {
-  blankMap, capitalOf, clearGround, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
+  blankMap, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
   paintGround, paintRegion, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
   type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap,
 } from '../data/atlas'
 import { formatRange } from '../data/dates'
 import { byDate } from '../data/derive'
 import { addRoad, eraseRoads, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
-import { brushed, curvePath, cut, holds, middleOf, natural, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
+import { brushed, curvePath, cut, middleOf, natural, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
@@ -21,8 +21,8 @@ import { WritingLanguage } from './Writing'
 type Tool = 'select' | 'regions' | 'ground' | 'places' | 'roads' | 'scale' | 'crop'
 export const TOOLS: [Tool, IconName, string][] = [
   ['select', 'pointer', 'Select and move'],
-  ['ground', 'ground', 'Paint the land'],
   ['regions', 'regions', 'Paint regions'],
+  ['ground', 'ground', 'Paint terrain'],
   ['places', 'places', 'Add places'],
   ['roads', 'road', 'Draw roads'],
   ['scale', 'scale', 'Scale'],
@@ -74,7 +74,7 @@ export function AtlasView() {
         <Atlas key={map.id} map={map} listed={listed} onList={() => setListed(!listed)} />
       ) : (
         <main className="page">
-          <p className="quiet">{t('No maps yet. On a map you paint land and countries, and link them to your entries.')}</p>
+          <p className="quiet">{t('No maps yet. On a map you paint countries and what their land looks like, and link them to your entries.')}</p>
           <p className="first-map">
             <button
               onClick={() => {
@@ -97,11 +97,11 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const [tool, setToolNow] = useState<Tool>('select')
   const [way, setWay] = useState<Way>('brush')
   const [size, setSize] = usePreference('map-brush', 45)
-  const [regionsOnLand, setRegionsOnLand] = usePreference('map-on-land', false)
-  const [groundOnLand, setGroundOnLand] = usePreference('map-ground-on-land', true)
+  const [onLand, setOnLand] = usePreference('map-on-land', false)
+  const [keepLand, setKeepLand] = usePreference('map-keep-land', false)
   /** How rugged the edge of the brush is, in percent. */
   const [rugged, setRugged] = usePreference('map-rugged', 60)
-  const [ground, setGround] = useState<Ground | null>('land')
+  const [ground, setGround] = useState<Ground>('forest')
   const [icon, setIcon] = useState<PlaceIcon>('city')
   /** An entry that the next place on the map will stand for. */
   const [placing, setPlacing] = useState<string | null>(null)
@@ -249,7 +249,6 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
 
   // Painting
   const erasing = way === 'eraser'
-  const onLand = tool === 'regions' ? regionsOnLand : ground !== 'land' && ground !== null && groundOnLand
   const strokeOf = (points: Point[]): Shape => natural(brushed(points, size), size, rugged / 100)
   /** Going back and forth with a rugged brush leaves small gaps that nobody meant. */
   const gap = size * size * 0.6
@@ -257,15 +256,10 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     const stroke = strokeOf(points)
     setSaid('')
     if (tool === 'ground') {
-      if (erasing) return edit((m) => clearGround(m, stroke))
-      const next = paintGround(latest(), ground, stroke, onLand, gap)
-      if (onLand && JSON.stringify(next.ground) === JSON.stringify(latest().ground)) {
-        if (!points.some((p) => map.ground[ground!] && holds(map.ground[ground!]!, p))) setSaid(t('There is no land here. Paint plains first, or turn off "Only on land".'))
-        return
-      }
-      return edit(() => next)
+      const next = paintGround(latest(), erasing ? 'land' : ground, stroke)
+      return next === latest() ? setSaid(NO_LAND()) : edit(() => next)
     }
-    if (erasing) return edit((m) => eraseRegion(m, region?.id, stroke))
+    if (erasing) return edit((m) => eraseRegion(m, region?.id, stroke, keepLand))
     if (region) {
       setAsked(asked + 1)
       return edit((m) => paintRegion(m, region.id, stroke, onLand, gap))
@@ -277,10 +271,13 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const fill = (p: Point) => {
     setSaid('')
     if (!inFrame(map.frame, p)) return
-    if (tool === 'ground') return edit((m) => fillGround(m, ground, p))
+    if (tool === 'ground') {
+      const next = fillGround(latest(), ground, p)
+      return next === latest() ? setSaid(NO_LAND()) : edit(() => next)
+    }
     const made = region ? { map: latest(), id: region.id } : newRegion(latest())
     const next = fillRegion(made.map, made.id, p)
-    if (!next) return setSaid(t('There is no land here to fill. Paint some first, or use the brush, which makes land as it goes.'))
+    if (!next) return setSaid(t('There is no land here to fill. The brush makes land as it goes.'))
     edit(() => next)
     if (!region) select({ kind: 'region', id: made.id }, latest())
   }
@@ -525,7 +522,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     return new Map(map.regions.map((r) => [r.id, middleOf(own(r), map.places) ?? middleOf(r.shape, map.places)]))
   }, [map.regions, map.places])
   const painting = tool === 'regions' || tool === 'ground'
-  const paintColour = tool === 'regions' ? { 'data-colour': erasing ? 8 : region ? colourOf(map, region) : 4 } : { 'data-ground': erasing || !ground ? 'ocean' : ground }
+  const paintColour = tool === 'regions' ? { 'data-colour': erasing ? 8 : region ? colourOf(map, region) : 4 } : { 'data-ground': erasing ? 'land' : ground }
   const planned = [...planning, ...(planning.length && cursor ? [roadPoint(cursor)] : [])]
   const found = event ? [...map.regions, ...map.places].filter((x) => x.entryId && involved.has(x.entryId)).length : 0
   const label = (e: Entry | undefined, otherwise: string) => (e ? mainName(e, lang) : otherwise)
@@ -599,7 +596,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * k} />}
               {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * k} />}
               {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * k} />}
-              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={erasing || undefined} d={toPath(strokeOf(drag.points))} />}
+              {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={(erasing && tool === 'regions') || undefined} d={toPath(strokeOf(drag.points))} />}
               {drag?.does === 'unroad' && <path className="paint" data-erase="" d={toPath(brushed(drag.points, roadEraser))} />}
             </g>
             {shown.scale && inside(shown.scale) && <ScaleBar map={shown} k={k} selected={thing?.kind === 'scale'} />}
@@ -650,10 +647,16 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
                       <input type="range" min={0} max={100} value={rugged} onChange={(e) => setRugged(e.target.valueAsNumber)} />
                     </label>
                   )}
-                  {way === 'brush' && (tool === 'regions' || (ground && ground !== 'land')) && (
+                  {way === 'brush' && tool === 'regions' && (
                     <label className="check" title={t('Paints only where there is land already, up to the coast')}>
-                      <input type="checkbox" checked={onLand} onChange={(e) => (tool === 'regions' ? setRegionsOnLand : setGroundOnLand)(e.target.checked)} />
+                      <input type="checkbox" checked={onLand} onChange={(e) => setOnLand(e.target.checked)} />
                       {t('Only on land')}
+                    </label>
+                  )}
+                  {erasing && tool === 'regions' && (
+                    <label className="check" title={t('The land stays, and belongs to nobody. Otherwise it becomes ocean')}>
+                      <input type="checkbox" checked={keepLand} onChange={(e) => setKeepLand(e.target.checked)} />
+                      {t('Keep the land')}
                     </label>
                   )}
                 </>
@@ -661,10 +664,10 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               {tool === 'ground' && erasing && <p className="quiet">{t('Clears forest, snow, lakes and so on. The land and its regions stay.')}</p>}
               {tool === 'ground' && !erasing && (
                 <div className="swatches" role="group" aria-label={t('Ground')}>
-                  {[...GROUNDS, null].map((g) => (
-                    <button key={g ?? 'ocean'} aria-pressed={ground === g} onClick={() => setGround(g)}>
-                      <i data-ground={g ?? 'ocean'} />
-                      {t(g ? GROUND_NAMES[g] : 'Ocean')}
+                  {GROUNDS.map((g) => (
+                    <button key={g} aria-pressed={ground === g} onClick={() => setGround(g)}>
+                      <i data-ground={g} />
+                      {t(GROUND_NAMES[g])}
                     </button>
                   ))}
                 </div>
@@ -737,6 +740,8 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
     </div>
   )
 }
+
+const NO_LAND = () => t('There is no land here. Paint a region first, which makes land.')
 
 /** The link that a selected road goes by. */
 const linkOf = (net: RoadNet, id: string) => net.links.find((l) => linkId(l) === id)

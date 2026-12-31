@@ -19,7 +19,7 @@ export interface Point {
 const TENTHS = 10
 const RULE = FillRule.NonZero
 /** Parts smaller than this are leftovers of a cut and not something anyone drew. */
-const SPECK = 2
+const SPECK = 0.3
 
 export const round = (n: number) => Math.round(n * TENTHS) / TENTHS
 export const roundPoint = ({ x, y }: Point): Point => ({ x: round(x), y: round(y) })

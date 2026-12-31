@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  blankMap, capitalOf, clearGround, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, landOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
+  addLand, blankMap, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
 import { migrate } from '../src/data/migrate'
@@ -73,7 +73,7 @@ describe('regions', () => {
     let map = countries()
     map = { ...map, regions: [...map.regions, { id: 'q', parentId: 'p', shape: [] }] }
     for (const onLand of [false, true]) {
-      const next = paintRegion(paintGround(map, 'land', line([300, 300], [300, 700])), 'q', natural(line([300, 300], [300, 650]), 50, 0.6), onLand, 1000)
+      const next = paintRegion(addLand(map, line([300, 300], [300, 700])), 'q', natural(line([300, 300], [300, 650]), 50, 0.6), onLand, 1000)
       sound(next)
       expect(regionsAt(next, { x: 300, y: 620 }).map((r) => r.id)).toEqual(['a', 'p', 'q'])
     }
@@ -93,19 +93,27 @@ describe('regions', () => {
     expect(free.regions.find((r) => r.id === 'p')!.colour).toBe(4)
     sound(free)
   })
-  it('lose what is erased along with what is inside, and leave the land', () => {
-    const map = eraseRegion(countries(), 'a', dab(300, 300, 40))
+  it('lose what is erased along with what is inside, and the land unless it is kept', () => {
+    const at = { x: 300, y: 300 }
+    expect(holds(landOf(eraseRegion(countries(), 'a', dab(300, 300, 40))), at)).toBe(false)
+    // The country around a province still has the land.
+    expect(holds(landOf(eraseRegion(countries(), 'p', dab(300, 300, 40))), at)).toBe(true)
+    // A stroke past the coast or over a neighbour leaves both alone.
+    const past = eraseRegion(countries(), 'a', line([300, 300], [900, 300]))
+    expect(shape(past, 'b')).toEqual(shape(countries(), 'b'))
+    expect(holds(landOf(past), { x: 900, y: 300 })).toBe(true)
+    const map = eraseRegion(countries(), 'a', dab(300, 300, 40), true)
     expect(regionsAt(map, { x: 300, y: 300 })).toEqual([])
     expect(holds(landOf(map), { x: 300, y: 300 })).toBe(true)
     expect(regionsAt(eraseRegion(countries(), 'p', dab(300, 300, 40)), { x: 300, y: 300 }).map((r) => r.id)).toEqual(['a'])
   })
   it('stay on the coast when told to', () => {
-    const map = paintGround(blankMap(''), 'land', dab(300, 300))
+    const map = addLand(blankMap(''), dab(300, 300))
     const { map: with1, id } = newRegion(map)
     expect(areaOf(shape(paintRegion(with1, id, dab(400, 300), true), id))).toBeLessThan(areaOf(dab(400, 300)) * 0.6)
   })
   it('fill up to the coast and the borders', () => {
-    const land = paintGround(countries(), 'land', line([300, 300], [900, 300]))
+    const land = addLand(countries(), line([300, 300], [900, 300]))
     const { map, id } = newRegion(land)
     const next = fillRegion(map, id, { x: 600, y: 300 })!
     sound(next)
@@ -125,7 +133,7 @@ describe('regions', () => {
       const size = 10 + next(90)
       const stroke = natural(brushed([from, { x: from.x + next(300) - 150, y: from.y + next(300) - 150 }], size), size, 0.6)
       const what = next(10)
-      map = what < 6 ? paintRegion(map, id, stroke, what === 0, 2000) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? paintGround(map, null, stroke) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
+      map = what < 6 ? paintRegion(map, id, stroke, what === 0, 2000) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? eraseRegion(map, undefined, stroke) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
       if (i % 10 === 9) sound(map)
     }
     expect(areaOf(landOf(map))).toBeGreaterThan(100000)
@@ -154,31 +162,36 @@ describe('a natural edge', () => {
 
 describe('the ground', () => {
   it('that is cleared is plain land, in the same region, and the coast stays', () => {
-    let map = paintGround(countries(), 'forest', dab(300, 300, 50), true)
-    map = paintGround(map, 'water', dab(400, 300, 30), true)
+    let map = paintGround(countries(), 'forest', dab(300, 300, 50))
+    map = paintGround(map, 'water', dab(400, 300, 30))
     const before = areaOf(landOf(map)) + areaOf(map.ground.water!)
-    const next = clearGround(map, line([300, 300], [2000, 300]))
+    const next = paintGround(map, 'land', line([300, 300], [2000, 300]))
     expect(areaOf(next.ground.forest ?? [])).toBeLessThan(areaOf(map.ground.forest!) / 10)
     expect(next.ground.water).toBeUndefined()
     expect(areaOf(landOf(next)) / before).toBeCloseTo(1, 3)
     expect(next.regions).toEqual(map.regions)
   })
   it('has one kind at each spot, and ocean where there is none', () => {
-    let map = paintGround(blankMap(''), 'land', dab(300, 300))
+    let map = addLand(blankMap(''), dab(300, 300))
     map = paintGround(map, 'forest', dab(300, 300, 50))
     expect(holds(map.ground.land!, { x: 300, y: 300 })).toBe(false)
-    map = paintGround(map, null, dab(300, 300, 50))
-    expect(map.ground.forest).toBeUndefined()
-    expect(holds(landOf(map), { x: 300, y: 300 })).toBe(false)
+    expect(areaOf(landOf(map))).toBeCloseTo(areaOf(dab(300, 300)), -2)
   })
   it('fills what is the same, inside the borders around it', () => {
     const map = fillGround(countries(), 'forest', { x: 300, y: 300 })
     expect(areaOf(map.ground.forest!)).toBeCloseTo(areaOf(shape(map, 'p')), -2)
-    const sea = fillGround(countries(), 'land', { x: 600, y: 900 })
-    expect(areaOf(landOf(sea))).toBeCloseTo(1600 * 1000, -3)
+    const before = countries()
+    expect(fillGround(before, 'land', { x: 600, y: 900 })).toBe(before)
   })
-  it('that becomes ocean belongs to nobody', () => {
-    expect(regionsAt(paintGround(countries(), null, dab(300, 300)), { x: 300, y: 300 })).toEqual([])
+  it('never makes land or takes it away', () => {
+    const before = countries()
+    for (const g of GROUNDS) {
+      const next = paintGround(before, g, line([100, 300], [1100, 300]))
+      const all = Object.values(next.ground).reduce((sum, s) => sum + areaOf(s), 0)
+      expect(all / areaOf(landOf(before))).toBeCloseTo(1, 3)
+      expect(next.regions).toBe(before.regions)
+    }
+    expect(paintGround(before, 'land', dab(600, 900))).toBe(before)
   })
   it('keeps every drawing where it was when more is painted', () => {
     const how = { gap: 20, margin: 4, kinds: 2 }

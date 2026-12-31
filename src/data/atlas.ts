@@ -12,7 +12,8 @@ import { classOf, type Entry, type World } from './types'
  * - A region covers everything inside it, so a province never sticks out of its country.
  * - Regions that are not inside one another never overlap.
  * - Roads are one network, see roads.ts.
- * - Every spot has one kind of ground. One with none is ocean, and no region is painted on ocean.
+ * - Every spot has one kind of ground. One with none is ocean, and no region is on ocean.
+ * - Only painting and erasing regions changes where there is land.
  */
 
 /** What the ground can be. Ocean is not one of them: it is wherever nothing is painted. */
@@ -145,10 +146,16 @@ export function paintRegion(map: WorldMap, id: string, stroke: Shape, onLand = f
   return claimed(map, id, onLand ? overlap(within, allGround(map)) : within)
 }
 
-/** Takes an area from a region and all inside it, or from every region. Those around it keep it. */
-export function eraseRegion(map: WorldMap, id: string | undefined, stroke: Shape): WorldMap {
+/**
+ * Takes an area from a region and all inside it, or from every region. Those around it keep it.
+ * What then belongs to nobody is ocean again, unless the land is to stay.
+ */
+export function eraseRegion(map: WorldMap, id: string | undefined, stroke: Shape, keepLand = false): WorldMap {
   const loses = id === undefined ? undefined : new Set([id, ...regionsWithin(map, id).map((r) => r.id)])
-  return { ...map, regions: map.regions.map((r) => (!loses || loses.has(r.id) ? { ...r, shape: cut(r.shape, stroke) } : r)) }
+  const next = { ...map, regions: map.regions.map((r) => (!loses || loses.has(r.id) ? { ...r, shape: cut(r.shape, stroke) } : r)) }
+  if (keepLand) return next
+  const freed = id === undefined ? stroke : cut(overlap(stroke, regionOf(map, id)?.shape ?? []), ...next.regions.map((r) => r.shape))
+  return freed.length ? withGround(next, (_, shape) => cut(shape, freed)) : next
 }
 
 /** Fills the land around a point, up to the coast and the nearest borders. Null when there is only ocean. */
@@ -191,27 +198,27 @@ export function removeRegion(map: WorldMap, id: string): WorldMap {
 
 // Ground
 
-/** Takes away what is on the land, and lakes too. The land itself stays, and so does whoever governs it. */
-export const clearGround = (map: WorldMap, stroke: Shape): WorldMap => paintGround(map, 'land', stroke, true)
+/** Makes land that belongs to nobody. In the app only regions make land. */
+export function addLand(map: WorldMap, stroke: Shape, gap = 0): WorldMap {
+  const all = allGround(map)
+  const sea = cut(overlap(join(stroke, pits(join(all, stroke), gap)), frameShape(map.frame)), all)
+  return withGround(map, (g, shape) => (g === 'land' ? join(shape, sea) : shape))
+}
 
-/** Paints one kind of ground over whatever was there, or takes it back to ocean. Gaps smaller than `gap` in the land close. */
-export function paintGround(map: WorldMap, ground: Ground | null, stroke: Shape, onLand = false, gap = 0): WorldMap {
-  const all = ground && !onLand && gap ? join(allGround(map), stroke) : []
-  const within = overlap(all.length ? join(stroke, pits(all, gap)) : stroke, frameShape(map.frame))
-  const area = onLand ? overlap(within, allGround(map)) : within
-  const next = withGround(map, (g, shape) => (g === ground ? join(shape, area) : cut(shape, area)))
-  // Nobody governs the ocean.
-  return ground ? next : eraseRegion(next, undefined, area)
+/** Changes what the land looks like. It never makes land or takes it away, and the regions stay as they are. */
+export function paintGround(map: WorldMap, ground: Ground, stroke: Shape): WorldMap {
+  const area = overlap(overlap(stroke, frameShape(map.frame)), allGround(map))
+  return area.length ? withGround(map, (g, shape) => (g === ground ? join(shape, area) : cut(shape, area))) : map
 }
 
 /** Changes the ground around a point as far as it is the same, up to the nearest border. */
-export function fillGround(map: WorldMap, ground: Ground | null, p: Point): WorldMap {
+export function fillGround(map: WorldMap, ground: Ground, p: Point): WorldMap {
   const here = GROUNDS.find((g) => holds(map.ground[g] ?? [], p))
-  const same = here ? map.ground[here]! : cut(frameShape(map.frame), allGround(map))
+  if (!here) return map
   const chain = regionsAt(map, p)
   const inside = chain.at(-1)
   const others = map.regions.filter((r) => !chain.includes(r)).map((r) => r.shape)
-  return paintGround(map, ground, partAt(cut(inside ? overlap(same, inside.shape) : same, ...others), p))
+  return paintGround(map, ground, partAt(cut(inside ? overlap(map.ground[here]!, inside.shape) : map.ground[here]!, ...others), p))
 }
 
 // Places and roads

@@ -1,4 +1,4 @@
-import { blankMap, eraseRegion, fillRegion, paintGround, paintRegion, setCapital, type Ground, type MapPlace, type WorldMap } from './atlas'
+import { addLand, blankMap, eraseRegion, fillRegion, paintGround, paintRegion, setCapital, type Ground, type MapPlace, type WorldMap } from './atlas'
 import { addRoad, NO_ROADS, type RoadPoint } from './roads'
 import { brushed, curves, natural, type Point } from './shapes'
 
@@ -77,7 +77,7 @@ export function sampleMap(): WorldMap {
     places: PLACES,
     roads: ROADS.reduce((net, road) => addRoad(net, road, 8), NO_ROADS),
   }
-  for (const [ground, s] of GROUND) map = paintGround(map, ground, stroke(s), ground !== 'land', s[0] ** 2 * 0.6)
+  for (const [ground, s] of GROUND) map = ground === 'land' ? addLand(map, stroke(s), s[0] ** 2 * 0.6) : paintGround(map, ground, stroke(s))
   const paint = (id: string, s: Stroke) => {
     map = paintRegion(map, id, stroke(s), true, s[0] ** 2 * 0.6)
   }
@@ -87,8 +87,8 @@ export function sampleMap(): WorldMap {
   // The rest of the land, and the island, go to the Free Towns. The ice belongs to nobody.
   map = fillRegion(map, 'towns', { x: 480, y: 500 }) ?? map
   map = fillRegion(map, 'towns', { x: 190, y: 820 }) ?? map
-  map = eraseRegion(map, undefined, stroke([90, [300, 20], [1400, 20]]))
-  map = eraseRegion(map, undefined, stroke([95, [230, 90], [420, 95], [620, 90], [860, 120], [1100, 95], [1400, 120]]))
+  map = eraseRegion(map, undefined, stroke([90, [300, 20], [1400, 20]]), true)
+  map = eraseRegion(map, undefined, stroke([95, [230, 90], [420, 95], [620, 90], [860, 120], [1100, 95], [1400, 120]]), true)
   paint('wardens', [95, [340, 300], [520, 340], [650, 320]])
   paint('crew', [62, [380, 250], [580, 240]])
   map = setCapital(map, 'towns', 'askeford')

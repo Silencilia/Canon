@@ -17,7 +17,7 @@ test('everything the app says has a Chinese version', () => {
   const said = sources.flatMap((s) => [...s.matchAll(/(?<![\w.])t\(\s*'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
   const classes = Object.values(CLASSES).flatMap((c) => [c.name, c.singular, c.about, ...c.dates])
   expect(said.length).toBeGreaterThan(300)
-  const onMaps = [...TOOLS.map(([, , name]) => name), ...Object.values(GROUND_NAMES), ...Object.values(PLACE_NAMES), 'Brush', 'Bucket', 'Eraser', 'Ocean']
+  const onMaps = [...TOOLS.map(([, , name]) => name), ...Object.values(GROUND_NAMES), ...Object.values(PLACE_NAMES), 'Brush', 'Bucket', 'Eraser']
   expect([...new Set([...said, ...classes, ...onMaps])].filter((words) => !(words in ZH))).toEqual([])
 })
 
