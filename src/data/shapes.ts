@@ -198,6 +198,60 @@ export function parts(shape: Shape): Shape[] {
 /** The one part around a point. */
 export const partAt = (shape: Shape, p: Point): Shape => parts(shape).find((s) => holds(s, p)) ?? []
 
+/**
+ * Splits an area among the shapes around it, so that each gets what is nearest to it, with
+ * natural borders between them. A part that is close to none of them goes to the nearest
+ * one as a whole.
+ */
+export function shared(area: Shape, among: Shape[]): Shape[] {
+  const REACH = 12
+  const got: Shape[][] = among.map(() => [])
+  for (const part of parts(area)) {
+    // Worked out a little past the edges, so that only the lines between two of them show.
+    const arena = grown(part, REACH)
+    const taken = among.map((shape) => [overlap(arena, shape)])
+    const near = taken.flatMap(([side], i) => (side.length ? [i] : []))
+    if (near.length < 2) {
+      const far = near.length ? [] : among.map((shape) => distanceBetween(part, shape))
+      got[near[0] ?? far.indexOf(Math.min(...far))].push(part)
+      continue
+    }
+    const b = boundsOf(part)
+    const step = Math.max(5, (b.right - b.left) / 80, (b.bottom - b.top) / 80)
+    // Each one spreads out from its own side, a little at a time, until they meet. They take turns at going first, so that none creeps ahead.
+    let rest = cut(arena, ...taken.flat())
+    let fronts = taken.map(([side]) => side)
+    const turns = [...near]
+    while (rest.length && fronts.some((front) => front.length)) {
+      const next: Shape[] = among.map(() => [])
+      for (const i of turns) {
+        next[i] = overlap(rest, grown(fronts[i], step))
+        if (!next[i].length) continue
+        taken[i].push(next[i])
+        rest = cut(rest, next[i])
+      }
+      turns.reverse()
+      fronts = next
+    }
+    // One line after another, each around all that came before, so that nothing is left between them.
+    let left = part
+    const before: Shape[] = []
+    for (const i of near.slice(0, -1)) {
+      before.push(...taken[i])
+      const side = natural(grown(grown(join(...before), step * 1.5), -step * 1.5), 16, 0.6)
+      got[i].push(overlap(left, side))
+      left = cut(left, side)
+    }
+    got[near.at(-1)!].push(left)
+  }
+  return got.map((shapes) => join(...shapes))
+}
+function distanceBetween(a: Shape, b: Shape): number {
+  let least = Infinity
+  for (const ring of a) for (let i = 0; i < ring.length; i += 2) least = Math.min(least, edgeDistance(b, { x: ring[i], y: ring[i + 1] }))
+  return least
+}
+
 export interface Bounds {
   left: number
   top: number

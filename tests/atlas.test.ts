@@ -99,6 +99,30 @@ describe('regions', () => {
     expect(fillRegion(map, 'p', { x: 900, y: 300 })).toBeNull()
     expect(paintRegion({ ...map, regions: [{ id: 'x', shape: [] }, { id: 'y', parentId: 'x', shape: [] }] }, 'y', dab(300, 300)).regions[1].shape).toEqual([])
   })
+  it('that grow hand the new land to the nearest regions inside them', () => {
+    const at = (map: WorldMap, x: number, y: number) => regionsAt(map, { x, y }).map((r) => r.id)
+    // A country of two halves, and the eastern one has a district that fills it.
+    let map: WorldMap = { ...blankMap(''), regions: [{ id: 'a', shape: [] }, ...['w', 'e'].map((id) => ({ id, parentId: 'a', shape: [] as Shape })), { id: 'd', parentId: 'e', shape: [] }] }
+    map = paintRegion(map, 'a', [[300, 300, 700, 300, 700, 500, 300, 500]])
+    map = paintRegion(map, 'w', [[300, 300, 500, 300, 500, 500, 300, 500]])
+    for (const id of ['e', 'd']) map = paintRegion(map, id, [[500, 300, 700, 300, 700, 500, 500, 500]])
+    const south = paintRegion(map, 'a', [[320, 450, 680, 450, 680, 600, 320, 600]])
+    sound(south)
+    expect(at(south, 340, 580)).toEqual(['a', 'w'])
+    expect(at(south, 470, 580)).toEqual(['a', 'w'])
+    expect(at(south, 530, 580)).toEqual(['a', 'e', 'd'])
+    // Nothing is left over.
+    expect(areaOf(cut(shape(south, 'a'), shape(south, 'w'), shape(south, 'd')))).toBeLessThan(5)
+    // An island goes to the nearest one as a whole.
+    expect(at(paintRegion(map, 'a', dab(850, 400, 60)), 890, 400)).toEqual(['a', 'e', 'd'])
+    // Painting over what it has already changes nothing inside.
+    expect(shape(paintRegion(map, 'a', dab(500, 400, 60)), 'w')).toBe(shape(map, 'w'))
+    // Land that is in no province stays so where it grows.
+    const free = { ...map, regions: map.regions.filter((r) => r.id === 'a' || r.id === 'w') }
+    const both = paintRegion(free, 'a', [[320, 450, 680, 450, 680, 600, 320, 600]])
+    expect(at(both, 340, 580)).toEqual(['a', 'w'])
+    expect(at(both, 660, 580)).toEqual(['a'])
+  })
   it('get their class from who they belong to', () => {
     let map = countries()
     expect(['a', 'p'].map((id) => tierOf(map, id))).toEqual([1, 2])
