@@ -1,4 +1,5 @@
 import { known, t } from '../i18n'
+import type { WorldMap } from './atlas'
 import type { Calendar, WorldDate } from './dates'
 import type { RelationFamily, RelationType } from './relationKinds'
 import { NOTE, type ClassId, type EntryTypeDef } from './taxonomy'
@@ -132,7 +133,7 @@ export interface Scene extends Written {
   date?: WorldDate
 }
 
-/** Array order is display order for types, folders, calendars, storylines, chapters and scenes. */
+/** Array order is display order for types, folders, calendars, storylines, chapters, scenes and maps. */
 export interface World {
   version: 4
   id: string
@@ -149,6 +150,7 @@ export interface World {
   scenes: Scene[]
   /** Where the user has dragged entries on the relations map. */
   positions: Record<string, { x: number; y: number }>
+  maps: WorldMap[]
 }
 
 /** What to call something in a language, falling back on its title in another one. */

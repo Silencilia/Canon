@@ -45,6 +45,11 @@ describe('the sample world', () => {
     expect(used(scenes)).toEqual(new Set(['id', 'chapterId', 'texts', 'status', 'povId', 'placeId', 'eventIds', 'date']))
     expect(used(calendars)).toEqual(new Set(['id', 'name', 'abbr', 'aliases', 'anchor', 'yearLength', 'months', 'monthDays', 'monthNames', 'note']))
     expect(used(world.folders)).toContain('parentId')
+    const [map] = world.maps
+    expect(used([map])).toEqual(new Set(['id', 'name', 'frame', 'scale', 'regions', 'places', 'roads', 'ground']))
+    expect(used(map.regions)).toEqual(new Set(['id', 'entryId', 'parentId', 'colour', 'capitalId', 'shape']))
+    expect(used(map.places)).toEqual(new Set(['id', 'entryId', 'icon', 'x', 'y']))
+    expect(used(map.roads.nodes)).toContain('placeId')
     expect(new Set(entries.flatMap((e) => e.aliases.map((a) => a.kind)))).toEqual(new Set(['alias', 'former', 'assumed']))
     expect(new Set(scenes.map((s) => s.status))).toEqual(new Set(['Idea', 'Draft', 'Done']))
     expect(new Set(dates.map((d) => d.precision))).toEqual(new Set(['day', 'month', 'year', 'decade', 'century']))

@@ -1,5 +1,7 @@
 import { t } from '../i18n'
+import type { WorldMap } from './atlas'
 import type { Calendar } from './dates'
+import { networkFrom } from './roads'
 import { blankWorld } from './sample'
 import { CLASS_IDS, NOTE } from './taxonomy'
 import { langOf, LANGS, plainText, withText, type Text, type Texts } from './text'
@@ -69,11 +71,18 @@ const storyFrom = (old: Partial<StoryLists>) => ({
 export function migrate(saved: unknown): World {
   const data = saved as { version?: number; entries?: unknown } | null
   if (!data || !Array.isArray(data.entries)) throw new Error(t('That file is not a Canon world.'))
-  if (data.version === 4) return data as World
+  // Maps came later than the version, so a world from before them has none.
+  if (data.version === 4) {
+    const world = 'maps' in data ? (data as World) : ({ ...data, maps: [] } as unknown as World)
+    // Roads came to be one network later still.
+    const old = (m: WorldMap) => Array.isArray(m.roads)
+    if (!Array.isArray(world.maps) || !world.maps.some(old)) return world
+    return { ...world, maps: world.maps.map((m) => (old(m) ? { ...m, roads: networkFrom(m.roads as unknown as Parameters<typeof networkFrom>[0]) } : m)) }
+  }
   if ((data.version ?? 1) > 4) throw new Error(t('This world was saved by a newer version of Canon.'))
   if (data.version === 3) {
     const { storylines, chapters, scenes, entries, ...rest } = data as World3
-    return { ...rest, version: 4, entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World
+    return { ...rest, version: 4, maps: [], entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World
   }
 
   const old = data as unknown as OldWorld

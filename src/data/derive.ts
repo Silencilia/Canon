@@ -63,10 +63,13 @@ export function datedEvents(world: World): EventTime[] {
     .sort((a, b) => a.range.from - b.range.from || a.range.to - b.range.to)
 }
 
-export function eventsInvolving(world: World, id: string): Entry[] {
-  const at = (e: Entry) => eventRange(e, world)?.from ?? Infinity
-  return world.entries.filter((e) => classOf(world, e) === 'event' && e.involved?.includes(id)).sort((a, b) => at(a) - at(b))
+/** Events by when they begin. Those without a date come last. */
+export function byDate(world: World, events: Entry[]): Entry[] {
+  const at = new Map(events.map((e) => [e, eventRange(e, world)?.from ?? Number.MAX_VALUE]))
+  return [...events].sort((a, b) => at.get(a)! - at.get(b)!)
 }
+
+export const eventsInvolving = (world: World, id: string): Entry[] => byDate(world, world.entries.filter((e) => classOf(world, e) === 'event' && e.involved?.includes(id)))
 
 // Relations
 

@@ -3,6 +3,7 @@ import { linkAttrs } from '../editor/entryLink'
 import { buildIndex, findNames } from '../linking/match'
 import type { Calendar, WorldDate } from './dates'
 import { defaultFamilies, defaultRelationTypes } from './relationKinds'
+import { sampleMap } from './sampleMap'
 import { FORMS, WORDS } from './sampleText'
 import { defaultTypes, NOTE } from './taxonomy'
 import { LANGS, langOf, newTexts, textIn, type Lang, type Texts } from './text'
@@ -254,6 +255,7 @@ export function sampleWorld(): World {
     chapters,
     scenes,
     positions: Object.fromEntries(Object.entries(PLACES).map(([id, [x, y]]) => [id, { x, y }])),
+    maps: [sampleMap()],
   }
 }
 
@@ -276,5 +278,6 @@ export function blankWorld(name: string, lang: Lang = 'en'): World {
     chapters: [{ id: 'ch-1', storylineId: 'main', texts: newTexts(lang, chapterName(1, lang)) }],
     scenes: [],
     positions: {},
+    maps: [],
   }
 }

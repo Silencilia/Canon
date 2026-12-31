@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { blankMap } from '../data/atlas'
 import { relationsOf } from '../data/derive'
 import { placeText } from '../data/copy'
 import { formName } from '../data/forms'
@@ -21,21 +22,42 @@ const PLACE_CLASS: ClassId[] = ['place']
 
 /** The stage sets of the story: what each looks like, who and what is in it, and what happens there. */
 export function PlacesView() {
-  const { store, world, place, go } = useCanon()
+  const { store, world, place } = useCanon()
   const open = store.get(place.entryId) ?? world.entries.find((e) => classOf(world, e) === 'place')
   return (
     <div className="entries-view">
-      <nav className="tree" aria-label={t('Places')}>
-        <div className="tree-top">
-          <span className="spacer" />
-          <button onClick={() => go({ entryId: store.createBlank(store.firstType('place')).id })}>{t('New place')}</button>
-        </div>
-        <EntryTree currentId={open?.id} classes={PLACE_CLASS} />
-      </nav>
+      <PlacesNav currentId={open?.id} />
       <main className="page" key={open?.id}>
         {open ? <PlacePage entry={open} /> : <p className="quiet">{t('No places yet. A place is a stage set: its pictures, and the characters and items that its description puts there.')}</p>}
       </main>
     </div>
+  )
+}
+
+/** The maps, and below them every place. A place can be dragged from here onto the open map. */
+export function PlacesNav({ currentId, mapId }: { currentId?: string; mapId?: string }) {
+  const { store, world, go, lang } = useCanon()
+  const newMap = () => {
+    const map = blankMap(lang === 'zh' ? '世界地图' : 'World map')
+    store.add('maps', map)
+    go({ view: 'map', mapId: map.id, entryId: undefined })
+  }
+  return (
+    <nav className="tree" aria-label={t('Places')}>
+      <div className="tree-top">
+        <button onClick={newMap}>{t('New map')}</button>
+        <button onClick={() => go({ entryId: store.createBlank(store.firstType('place')).id })}>{t('New place')}</button>
+      </div>
+      <div className="map-list">
+        {world.maps.map((m) => (
+          <button key={m.id} className="item" aria-current={(m.id === mapId && !currentId) || undefined} onClick={() => go({ view: 'map', mapId: m.id, entryId: undefined })}>
+            <Icon name="map" size={16} />
+            {m.name || t('Untitled map')}
+          </button>
+        ))}
+      </div>
+      <EntryTree currentId={currentId} classes={PLACE_CLASS} />
+    </nav>
   )
 }
 

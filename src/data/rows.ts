@@ -106,6 +106,12 @@ const TABLES: { [K in keyof Lists]: Table<K> } = {
     toRow: (s) => ({ id: s.id, chapter_id: s.chapterId, status: s.status, pov_id: s.povId ?? null, place_id: s.placeId ?? null, event_ids: s.eventIds, date: s.date ?? null }),
     toItem: (r) => ({ id: r.id, chapterId: r.chapter_id, texts: {}, status: r.status, eventIds: r.event_ids, ...some({ povId: r.pov_id, placeId: r.place_id, date: r.date }) }),
   },
+  maps: {
+    name: 'maps',
+    sorted: true,
+    toRow: ({ id, name, frame, scale = null, regions, places, roads, ground }) => ({ id, name, frame, scale, regions, places, roads, ground }),
+    toItem: (r) => ({ id: r.id, name: r.name, frame: r.frame, ...some({ scale: r.scale }), regions: r.regions, places: r.places, roads: r.roads, ground: r.ground }),
+  },
 }
 const KEYS = Object.keys(TABLES) as (keyof Lists)[]
 

@@ -218,6 +218,28 @@ describe('the database', () => {
     expect(find('later')).not.toHaveProperty('generic')
   })
 
+  it('lets in a copy from before maps, which leaves them alone', async () => {
+    const world = sampleWorld()
+    const repository = cloudRepository(client(ANN), ANN)
+    await repository.save(world)
+    const { rpc } = client(ANN)
+    const { data } = await rpc('load_world', { p_id: world.id, p_format: 8 })
+    const args = { p_id: world.id, p_name: 'x', p_positions: {}, p_changes: {}, p_revision: (data as { revision: number }).revision, p_format: 8 }
+    expect((await rpc('save_world', args)).error).toBeNull()
+    expect((await repository.load(world.id)).maps).toEqual(world.maps)
+    // This version changes only the map that changed, and can take it away.
+    const store = new CodexStore(repository, await repository.load(world.id))
+    store.patch('maps', world.maps[0].id, { name: '北境', scale: undefined })
+    sent = []
+    await store.flush()
+    expect(Object.keys(sent[0])).toEqual(['maps'])
+    expect((await repository.load(world.id)).maps[0]).toMatchObject({ name: '北境' })
+    expect((await repository.load(world.id)).maps[0]).not.toHaveProperty('scale')
+    store.change((w) => ({ ...w, maps: [] }))
+    await store.flush()
+    expect((await repository.load(world.id)).maps).toEqual([])
+  })
+
   it('lets in a copy from before avatars, which can’t clear one', async () => {
     const world = lanternCoast()
     const store = new CodexStore(cloudRepository(client(ANN), ANN), world)
@@ -316,7 +338,7 @@ describe('the database', () => {
     await as(BO)
     const forge = db.query("insert into public.storylines (world_id, id, sort) values ($1, 'x', 0)", [world.id])
     await expect(forge).rejects.toThrow('row-level security')
-    for (const t of ['worlds', 'entries', 'texts', 'relations', 'scenes']) {
+    for (const t of ['worlds', 'entries', 'texts', 'relations', 'scenes', 'maps']) {
       await as(BO)
       expect((await db.query(`select 1 from public.${t}`)).rows).toEqual([])
       await as(null)

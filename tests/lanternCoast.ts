@@ -138,5 +138,6 @@ export function lanternCoast(): World {
       },
     ],
     positions: {},
+    maps: [],
   }
 }

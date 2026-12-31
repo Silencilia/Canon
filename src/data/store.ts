@@ -1,5 +1,6 @@
 import { known, t } from '../i18n'
 import { buildIndex, type IndexedName } from '../linking/match'
+import { withoutEntry } from './atlas'
 import { convertDate, withoutCalendar, type WorldDate } from './dates'
 import { withoutRelationType } from './relationKinds'
 import type { Repository } from './repository'
@@ -37,7 +38,7 @@ export function foldersWithin(world: World, id: string): Set<string> {
 }
 
 /** The parts of the world that are lists of things with an id. */
-type ListKey = 'entries' | 'types' | 'folders' | 'calendars' | 'relationFamilies' | 'relationTypes' | 'relations' | 'storylines' | 'chapters' | 'scenes'
+type ListKey = 'entries' | 'types' | 'folders' | 'calendars' | 'relationFamilies' | 'relationTypes' | 'relations' | 'storylines' | 'chapters' | 'scenes' | 'maps'
 type Item<K extends ListKey> = World[K][number]
 /** The lists of things that are written in several languages. */
 export type WrittenKey = 'entries' | 'storylines' | 'chapters' | 'scenes'
@@ -151,9 +152,7 @@ export class CodexStore {
   }
 
   /** The type a new entry of a class gets when the user has not chosen one. */
-  firstType(classId: ClassId): string {
-    return this.world.types.find((t) => t.classId === classId)!.id
-  }
+  firstType = (classId: ClassId): string => this.world.types.find((t) => t.classId === classId)!.id
 
   createEntry(name: string, typeId = this.firstType('idea'), more: Patch<Entry> = {}): Entry {
     // A Chinese name is Chinese, even when it is first typed in an English text.
@@ -205,6 +204,7 @@ export class CodexStore {
           povId: s.povId === id ? undefined : s.povId,
           placeId: s.placeId === id ? undefined : s.placeId,
         })),
+        maps: w.maps.map((m) => withoutEntry(m, id)),
       }
     }, label)
   }

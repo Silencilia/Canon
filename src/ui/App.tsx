@@ -4,6 +4,7 @@ import type { CodexStore } from '../data/store'
 import type { Lang } from '../data/text'
 import { classOf } from '../data/types'
 import { CanonContext, useCanon, usePlace, inWorld, isPage, pageOf, WORLD_VIEWS, type PageView, type View, type WorldView } from './context'
+import { AtlasView } from './AtlasView'
 import { EntriesView, EventsView } from './EntriesView'
 import { Home } from './Home'
 import { Icon } from './Icon'
@@ -15,8 +16,8 @@ import { StoryView } from './StoryView'
 import { TimelineView } from './TimelineView'
 import { WorldWindow } from './WorldWindow'
 
-const TITLES = { entries: 'Entries', places: 'Places', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story', settings: 'Settings' }
-const SCREENS = { entries: EntriesView, places: PlacesView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView, settings: SettingsView, home: Home, 'home-settings': SettingsView }
+const TITLES = { entries: 'Entries', places: 'Places', map: 'Map', events: 'Events', timeline: 'Timeline', relations: 'Relations', story: 'Story', settings: 'Settings' }
+const SCREENS = { entries: EntriesView, places: PlacesView, map: AtlasView, events: EventsView, timeline: TimelineView, relations: RelationsView, story: StoryView, settings: SettingsView, home: Home, 'home-settings': SettingsView }
 
 export function App({ store }: { store: CodexStore }) {
   const [place, go] = usePlace()
@@ -63,7 +64,7 @@ export function App({ store }: { store: CodexStore }) {
   )
 }
 
-const HOME = { view: 'home', entryId: undefined, sceneId: undefined } as const
+const HOME = { view: 'home', entryId: undefined, sceneId: undefined, mapId: undefined } as const
 
 /** Stands in for the side bar where no world is open. */
 function TopBar() {
@@ -88,13 +89,17 @@ function Rail() {
   // Coming back to entries, places or events returns to the last one open there.
   const last = useRef<Partial<Record<PageView, string>>>({})
   if (isPage(place.view)) last.current[place.view] = place.entryId
+  // The maps are under Places, and coming back there returns to whichever of the two was open.
+  const lastPlaces = useRef<'places' | 'map'>('places')
+  if (place.view === 'places' || place.view === 'map') lastPlaces.current = place.view
   const open = (view: WorldView) => {
+    if (view === 'places' && place.view !== 'map' && lastPlaces.current === 'map') return go({ view: 'map' })
     const entry = store.get(place.entryId)
     const elsewhere = isPage(view) && (!entry || pageOf(classOf(world, entry)) !== view)
     go(elsewhere ? { view, entryId: store.get(last.current[view])?.id } : { view })
   }
   const tab = (v: WorldView) => (
-    <button key={v} aria-current={place.view === v ? 'page' : undefined} onClick={() => open(v)}>
+    <button key={v} aria-current={place.view === v || (v === 'places' && place.view === 'map') ? 'page' : undefined} onClick={() => open(v)}>
       <Icon name={v} size={22} />
       {t(TITLES[v])}
     </button>
@@ -103,7 +108,7 @@ function Rail() {
     <>
       <nav className="rail" aria-label={t('Systems')}>
         <button className="wordmark" title={t('All worlds')} onClick={() => go(HOME)}>{t('Canon')}</button>
-        {WORLD_VIEWS.filter((v) => v !== 'settings').map(tab)}
+        {WORLD_VIEWS.filter((v) => v !== 'settings' && v !== 'map').map(tab)}
         <span className="spacer" />
         {tab('settings')}
         <button className="minor" title={t('Rename or export this world')} onClick={() => setNaming(true)}>

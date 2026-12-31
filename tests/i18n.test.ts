@@ -3,6 +3,8 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { formatDate, parseDate, type Calendar } from '../src/data/dates'
 import { defaultFamilies, defaultRelationTypes } from '../src/data/relationKinds'
 import { CLASSES, defaultTypes } from '../src/data/taxonomy'
+import { GROUND_NAMES, PLACE_NAMES } from '../src/ui/AtlasMarks'
+import { TOOLS } from '../src/ui/AtlasView'
 import { setAppLang, t } from '../src/i18n'
 import { BUILT_IN, ZH } from '../src/i18n.zh'
 
@@ -15,7 +17,8 @@ test('everything the app says has a Chinese version', () => {
   const said = sources.flatMap((s) => [...s.matchAll(/(?<![\w.])t\(\s*'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
   const classes = Object.values(CLASSES).flatMap((c) => [c.name, c.singular, c.about, ...c.dates])
   expect(said.length).toBeGreaterThan(300)
-  expect([...new Set([...said, ...classes])].filter((words) => !(words in ZH))).toEqual([])
+  const onMaps = [...TOOLS.map(([, , name]) => name), ...Object.values(GROUND_NAMES), ...Object.values(PLACE_NAMES), 'Brush', 'Bucket', 'Eraser']
+  expect([...new Set([...said, ...classes, ...onMaps])].filter((words) => !(words in ZH))).toEqual([])
 })
 
 test('a Chinese version fills in the same things as the English one', () => {

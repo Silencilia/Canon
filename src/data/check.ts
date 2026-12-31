@@ -1,10 +1,13 @@
 import type { JSONContent } from '@tiptap/core'
 import { t } from '../i18n'
+import { FRAME, GROUNDS, PLACE_ICONS, regionsAbove, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap } from './atlas'
+import { networkFrom, NO_ROADS, type RoadLink, type RoadNet, type RoadNode, type RoadPoint } from './roads'
 import { artOf, withArt } from './art'
 import { SEXES, withForms, withWord, WORD_FIELDS } from './forms'
 import type { Calendar, Precision, WorldDate } from './dates'
 import { blankWorld } from './sample'
 import { CLASS_IDS, defaultTypes, NOTE, type ClassId } from './taxonomy'
+import type { Point, Shape } from './shapes'
 import { LANGS, type Texts } from './text'
 import type { Alias, ArtVersion, Entry, Folder, Form, Moment, SceneStatus, StagedGroup, World } from './types'
 
@@ -267,12 +270,91 @@ export function checked(file: World): { world: World; dropped: number } {
     }
   })
 
+  const maps = list('maps', (m, id, where): WorldMap => {
+    /** The items of one list on the map. They have ids of their own, which only this map uses. */
+    const items = <T>(value: unknown, read: (item: Loose, id: string) => T | undefined): T[] => {
+      const seen = new Set<string>()
+      return (Array.isArray(value) ? value : []).flatMap((x: unknown) => {
+        if (!isObject(x) || typeof x.id !== 'string' || !x.id || seen.has(x.id)) throw damaged(where)
+        seen.add(x.id)
+        return read(x, x.id) ?? []
+      })
+    }
+    const point = (p: unknown): Point => {
+      if (!isObject(p) || !isNumber(p.x) || !isNumber(p.y)) throw damaged(where)
+      return { x: p.x, y: p.y }
+    }
+    const shape = (value: unknown): Shape => {
+      if (!Array.isArray(value) || !value.every((ring) => Array.isArray(ring) && ring.length >= 6 && ring.length % 2 === 0 && ring.every(isNumber))) throw damaged(where)
+      return value as Shape
+    }
+    const places = items(m.places, (p, id): MapPlace => {
+      const entryId = entry(p.entryId)
+      return { id, ...(entryId && { entryId }), icon: PLACE_ICONS.includes(p.icon as PlaceIcon) ? (p.icon as PlaceIcon) : 'area', ...point(p) }
+    })
+    const place = oneOf(places)
+    const regions = items(m.regions, (r, id): MapRegion => {
+      const [entryId, capitalId] = [entry(r.entryId), place(r.capitalId)]
+      return {
+        id,
+        ...(entryId && { entryId }),
+        ...(typeof r.parentId === 'string' && { parentId: r.parentId }),
+        ...(Number.isInteger(r.colour) && (r.colour as number) >= 1 && (r.colour as number) <= 8 && { colour: r.colour as number }),
+        ...(capitalId && { capitalId }),
+        shape: shape(r.shape),
+      }
+    })
+    const region = oneOf(regions)
+    for (const r of regions) if (r.parentId && !region(r.parentId)) delete r.parentId
+    const found = { regions } as WorldMap
+    for (const r of regions) {
+      // Regions inside each other in a circle would have no first class.
+      const above = regionsAbove(found, r.id)
+      if (!r.parentId || !(above.length ? above : [r]).at(-1)!.parentId) continue
+      delete r.parentId
+      dropped++
+    }
+    const tied = (p: unknown): RoadPoint => {
+      const at = point(p)
+      const placeId = place((p as Loose).placeId)
+      return placeId ? { ...at, placeId } : at
+    }
+    const network = (value: unknown): RoadNet => {
+      if (Array.isArray(value)) return networkFrom(value.map((r) => ({ points: isObject(r) && Array.isArray(r.points) ? r.points.map(tied) : [] })))
+      if (!isObject(value)) return NO_ROADS
+      const nodes = items(value.nodes, (n, id): RoadNode => ({ id, ...tied(n) }))
+      const node = oneOf(nodes)
+      const seen = new Set<string>()
+      const links = (Array.isArray(value.links) ? value.links : []).flatMap((l: unknown): RoadLink[] => {
+        if (!Array.isArray(l)) return []
+        const [from, to] = [node(l[0]), node(l[1])]
+        if (!from || !to || from === to || seen.has(`${from} ${to}`)) return []
+        seen.add(`${from} ${to}`).add(`${to} ${from}`)
+        return [[from, to]]
+      })
+      return { nodes, links }
+    }
+    const roads = network(m.roads)
+    const { frame, scale } = m
+    const long = (n: unknown): n is number => isNumber(n) && n > 0
+    return {
+      id,
+      name: text(m.name, where),
+      frame: isObject(frame) && isNumber(frame.left) && isNumber(frame.top) && long(frame.width) && long(frame.height) ? { left: frame.left, top: frame.top, width: frame.width, height: frame.height } : FRAME,
+      ...(isObject(scale) && long(scale.length) && long(scale.distance) && { scale: { ...point(scale), length: scale.length, distance: scale.distance, unit: text(scale.unit, where) } }),
+      regions,
+      places,
+      roads,
+      ground: Object.fromEntries(GROUNDS.flatMap((g) => (isObject(m.ground) && m.ground[g] !== undefined ? [[g, shape(m.ground[g])]] : []))),
+    }
+  })
+
   const ids = new Set(entries.map((e) => e.id))
   const positions = Object.fromEntries(
     Object.entries(isObject(data.positions) ? data.positions : {}).flatMap(([id, p]) => (ids.has(id) && isObject(p) && isNumber(p.x) && isNumber(p.y) ? [[id, { x: p.x, y: p.y }]] : [])),
   )
   return {
-    world: { version: 4, id: text(data.id, 'id'), name: text(data.name, 'name'), calendars, types, relationFamilies, relationTypes, entries, folders, relations, storylines, chapters, scenes, positions },
+    world: { version: 4, id: text(data.id, 'id'), name: text(data.name, 'name'), calendars, types, relationFamilies, relationTypes, entries, folders, relations, storylines, chapters, scenes, positions, maps },
     dropped,
   }
 }
