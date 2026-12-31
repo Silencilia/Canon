@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { t } from '../i18n'
 import { primaryArt } from '../data/art'
 import { langFor, textIn } from '../data/text'
@@ -10,8 +11,8 @@ import { EntryFacts } from './EntryFacts'
 import { Icon } from './Icon'
 import { TitleField } from './Writing'
 
-/** The selected entry, shown beside the timeline and the relations map. */
-export function Peek({ entry }: { entry: Entry }) {
+/** The selected entry, shown beside the timeline and the maps. */
+export function Peek({ entry, children }: { entry: Entry; children?: ReactNode }) {
   const { world, lang, go } = useCanon()
   const url = useImageUrl(primaryArt(entry))
   const summaryLang = langFor(entry, lang, 'summary')
@@ -39,6 +40,7 @@ export function Peek({ entry }: { entry: Entry }) {
           <EntryFacts entry={entry} />
         </div>
       )}
+      {children}
       <Connections entry={entry} />
     </aside>
   )

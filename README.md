@@ -74,6 +74,20 @@ An entry can have two pictures, and each is set on its own:
 - **Copy text** makes one prompt of the place. With **Include characters** and **Include items**, each of those follows in full, and numbers in brackets in the description show who is doing what.
 - Places have no dates or relations of their own. Ones from before places had a tab are kept, and stand under **Earlier dates and relations** until they are removed.
 
+## Maps
+
+Maps stand above the places in the **Places** tab, and a world can have several. A map keeps only shapes and points. Names, texts and events belong to the entries that its parts are linked to.
+
+- **Land.** Whatever is not painted is ocean. Plains, mountains, hills, forest, marsh, desert, snow and lakes are painted with a brush, or with a bucket that fills up to the nearest border. The drawings on them follow from the painted area.
+- **Regions** are countries, provinces, city states and the like. Painting one on ocean makes land. Typing a name after painting links it to an entry, or makes a new one. **Belongs to** puts a region inside another one, and its border follows from that: first class is the thickest, and each class below is thinner. A region always covers what is inside it, and regions that are not inside one another never overlap, so painting one takes the land from its neighbour.
+- What belongs to what on the map is separate from the relations, so that a layout can be tried out freely. A group that is already part of another one on the map goes into it when it is linked, and one click adds the relation the other way.
+- **Places** are nodes with a sign. They can also be dragged onto the map from the list. A city, village, fortress or port can be the capital of any region around it.
+- **Roads** are drawn freehand or point by point, and are one smooth curve. They snap to places nearby, unless that is turned off, and follow a place that is moved.
+- **Scale** puts a bar on the map and says what its length stands for. Dragging its end changes the scale and never the map. Roads then say how long they are.
+- **Crop** cuts the map to a proportion. What is outside is kept, and comes back when the frame is made larger.
+- **Events** that involve something on the map are red flags beside it. Selecting one, or pointing at it in the list, marks everyone involved who is on the map.
+- Ctrl+Z takes back every step while the map is open. `[` and `]` change the brush. Clicking a region again selects the one around it.
+
 ## Two languages
 
 - Entries, events, scenes, chapters and storylines have a title, summary and text in English and in Chinese. The two are independent: writing one never changes the other. The switch at the top of each page, the timeline and the relations map included, chooses which one is shown, and it stays the same from page to page.
@@ -114,13 +128,14 @@ A key is typed in once, sent to the `ai` function, checked with its provider and
 - `src/data/art.ts` reads and changes the versions of an entry's concept art.
 - `src/data/forms.ts` reads and changes the forms of a character.
 - `src/data/staging.ts` works out who and what is in a place, and `copy.ts` writes characters and places as text to hand over.
+- `src/data/atlas.ts` holds maps and every change to them, and `shapes.ts` the areas and curves they are made of.
 - `src/data/worldFile.ts` exports and imports worlds, and `check.ts` makes sure an imported file is whole.
 - `src/data/repository.ts` saves in the browser. `cloud.ts` and `rows.ts` save in Supabase.
 - `src/data/text.ts` holds what is written in each language, and `src/i18n.ts` the app's own words.
 - `src/ai` prepares a text for translation or a summary and puts the result back. `supabase/functions/ai` holds the keys and calls the providers.
 - `src/linking/match.ts` decides which names match, with separate rules for English and Chinese.
 - `src/editor` holds the text editor, the bar above it, the dropdown and the link itself. `options.ts` decides what the dropdown offers.
-- `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the map and draws the regions.
+- `src/ui` holds one file for each system, plus the parts they share. `mapLayout.ts` places the relations map and draws its groups. `AtlasView.tsx`, `AtlasPanel.tsx` and `AtlasMarks.tsx` are the maps of the world.
 - `public` holds the app icon for light and dark backgrounds. `index.html` has a simpler one for browser tabs, and `src/ui/BookMark.tsx` draws the book on the sign-in page.
 
-`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts`. A test checks that it uses every type, and every field but the pictures. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.
+`src/data/sample.ts` is the made-up world a new account starts with. Its words are in `sampleText.ts` and its map in `sampleMap.ts`. A test checks that it uses every type, and every field but the pictures. The other tests work on a small world of their own, in `tests/lanternCoast.ts`. Files in `private` are never committed.

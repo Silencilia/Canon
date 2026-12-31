@@ -1,5 +1,6 @@
 import { known, t } from '../i18n'
 import { useState } from 'react'
+import { mapsWith, regionsAt } from '../data/atlas'
 import { formatRange } from '../data/dates'
 import { eventsInvolving, holdsAt, momentText, relationsOf, scenesWith } from '../data/derive'
 import { mentionedIn } from '../data/links'
@@ -15,7 +16,8 @@ import { NewRelationType } from './RelationTypes'
 
 /** What the other three systems know about an entry. */
 export function Connections({ entry }: { entry: Entry }) {
-  const { store, world, place, go } = useCanon()
+  const { store, world, place, go, lang } = useCanon()
+  const maps = mapsWith(world, entry.id)
   const events = eventsInvolving(world, entry.id)
   const scenes = scenesWith(world, entry.id)
   const mentions = mentionedIn(world, entry.id)
@@ -25,6 +27,21 @@ export function Connections({ entry }: { entry: Entry }) {
     <div className="connections">
       {place.view === 'relations' && <EntryTimeline entry={entry} />}
       {!event && !stage && <Relations entry={entry} />}
+      {place.view !== 'map' && maps.length > 0 && (
+        <section>
+          <h3>{t('Maps')}</h3>
+          {maps.map((m) => {
+            const spot = m.places.find((p) => p.entryId === entry.id)
+            const around = spot ? regionsAt(m, spot).flatMap((r) => store.get(r.entryId) ?? []) : []
+            return (
+              <button key={m.id} className="row" onClick={() => go({ view: 'map', mapId: m.id, entryId: entry.id })}>
+                <span>{m.name || t('Untitled map')}</span>
+                <small>{around.map((e) => mainName(e, lang)).reverse().join(t(', '))}</small>
+              </button>
+            )
+          })}
+        </section>
+      )}
       {!event && <section>
         <h3>
           {t('Events')}

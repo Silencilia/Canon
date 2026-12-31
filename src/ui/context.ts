@@ -4,7 +4,7 @@ import type { ClassId } from '../data/taxonomy'
 import { LANGS, type Lang } from '../data/text'
 
 /** The pages of the open world, which share its side bar. */
-export const WORLD_VIEWS = ['entries', 'places', 'events', 'timeline', 'relations', 'story', 'settings'] as const
+export const WORLD_VIEWS = ['entries', 'places', 'map', 'events', 'timeline', 'relations', 'story', 'settings'] as const
 /** The first page, and the settings opened from there. */
 const OUTER_VIEWS = ['home', 'home-settings'] as const
 export type WorldView = (typeof WORLD_VIEWS)[number]
@@ -24,6 +24,7 @@ export interface Place {
   view: View
   entryId?: string
   sceneId?: string
+  mapId?: string
 }
 
 export interface Canon {
@@ -47,8 +48,8 @@ export function useCanon() {
 }
 
 function readHash(): Place {
-  const [view, entryId, sceneId] = location.hash.slice(1).split('/').map(decodeURIComponent)
-  return { view: [...WORLD_VIEWS, ...OUTER_VIEWS].find((v) => v === view) ?? 'home', entryId: entryId || undefined, sceneId: sceneId || undefined }
+  const [view, entryId, sceneId, mapId] = location.hash.slice(1).split('/').map(decodeURIComponent)
+  return { view: [...WORLD_VIEWS, ...OUTER_VIEWS].find((v) => v === view) ?? 'home', entryId: entryId || undefined, sceneId: sceneId || undefined, mapId: mapId || undefined }
 }
 
 /** Keeps the place in the address, so the Back button works across all of them. */
@@ -61,7 +62,7 @@ export function usePlace(): [Place, (next: Partial<Place>) => void] {
   }, [])
   const go = (next: Partial<Place>) => {
     const p = { ...readHash(), ...next }
-    location.hash = [p.view, p.entryId ?? '', p.sceneId ?? ''].map(encodeURIComponent).join('/')
+    location.hash = [p.view, p.entryId ?? '', p.sceneId ?? '', p.mapId ?? ''].map(encodeURIComponent).join('/')
   }
   return [place, go]
 }

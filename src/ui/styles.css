@@ -647,6 +647,137 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .time-bar input[type='range'] { flex: 1; max-width: 380px; padding: 0; }
 .time-bar output { color: var(--quiet); }
 
+/* Maps of the world. Colours of the ground first: paper by day, a chart at night. */
+[data-ground='ocean'] { --soil: light-dark(#c9dde0, #1b2a31); }
+[data-ground='land'] { --soil: light-dark(#f2ead5, #38382f); }
+[data-ground='mountains'] { --soil: light-dark(#e6dcc6, #403e37); }
+[data-ground='hills'] { --soil: light-dark(#ebe2c5, #3e3e31); }
+[data-ground='forest'] { --soil: light-dark(#d8e0bf, #2f3b2d); }
+[data-ground='marsh'] { --soil: light-dark(#dbe1cd, #313b35); }
+[data-ground='desert'] { --soil: light-dark(#f4e2b4, #4a412b); }
+[data-ground='snow'] { --soil: light-dark(#fbfcfb, #58636a); }
+[data-ground='water'] { --soil: light-dark(#bad4da, #22363f); }
+.atlas-view { --ink: light-dark(#4a4034, #d8cfba); }
+.atlas-view[data-folded] { grid-template-columns: minmax(0, 1fr); }
+.first-map { margin-top: 14px; }
+.map-list { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.map-list:empty { display: none; }
+.tree .map-list .item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; }
+.atlas { background: var(--bg); }
+.tools-bar { display: flex; gap: 2px; }
+.tools-bar button, .toolbar .round, .list-toggle { display: grid; border: 0; padding: 5px 7px; color: var(--quiet); }
+.tools-bar button:hover, .toolbar .round:hover:not(:disabled), .list-toggle:hover { background: var(--panel); color: var(--accent); }
+.toolbar .round:disabled { opacity: 0.35; cursor: default; }
+.atlas-map { display: block; background: var(--panel); cursor: grab; }
+.atlas-map[data-panning] { cursor: grabbing; }
+.atlas-map:is([data-tool='regions'], [data-tool='ground'], [data-tool='roads'], [data-tool='places'], [data-tool='scale']), .atlas-map:is([data-tool='regions'], [data-tool='ground'], [data-tool='roads'], [data-tool='places']) * { cursor: crosshair; }
+.ocean { fill: light-dark(#c9dde0, #1b2a31); }
+.surf { fill: none; stroke: light-dark(#fff, #6c97a6); stroke-opacity: 0.2; stroke-linejoin: round; }
+.soil { fill: var(--soil); fill-rule: evenodd; }
+.coast { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-opacity: 0.75; }
+.drawings { pointer-events: none; }
+.drawings use { fill: none; stroke: light-dark(#7d705c, #a59c87); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.drawings[data-ground='forest'] use { stroke: light-dark(#6d7d55, #8fa27c); }
+.drawings[data-ground='marsh'] use { stroke: light-dark(#7c917c, #87a08f); }
+.drawings[data-ground='desert'] use { stroke: light-dark(#c09a55, #b79a63); }
+.drawings[data-ground='snow'] use { stroke: light-dark(#a9bcc4, #93a6b0); }
+.drawings[data-ground='water'] use { stroke: light-dark(#85abb5, #55808e); }
+#draw-mountains .body { fill: light-dark(#f7f1e3, #4d4a42); stroke: none; }
+#draw-mountains .shade { fill: light-dark(#cfc2a9, #2f2d28); stroke: none; }
+#draw-hills .body { fill: light-dark(#f3ebd2, #48473a); stroke: none; }
+#draw-forest .body { fill: light-dark(#b9c89b, #42543c); }
+#draw-forest .shade { fill: light-dark(#94a877, #334230); stroke: none; }
+.territory { pointer-events: none; }
+.territory path { fill-rule: evenodd; }
+.tint { fill: var(--family); fill-opacity: 0.13; }
+.edge-tint { fill: none; stroke: var(--family); stroke-opacity: 0.32; }
+.border, .chosen-border, .involved-border { fill: none; stroke: var(--ink); stroke-linejoin: round; pointer-events: none; }
+.chosen-border { stroke: var(--accent); stroke-opacity: 0.6; }
+.involved-border { stroke: var(--event); }
+.region-name { fill: var(--ink); font-family: var(--book); text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.06em; paint-order: stroke; stroke: light-dark(#f7f1e3, #2c2c26); stroke-opacity: 0.75; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.region-name[data-tier='1'] { letter-spacing: 0.12em; }
+.region-name[data-unlinked], .map-place[data-unlinked] text { font-style: italic; opacity: 0.7; }
+.road { cursor: pointer; }
+.road path, .new-road { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.road .hit { stroke: transparent; }
+.road .bed { stroke: light-dark(#f7f1e3, #24241f); }
+.road .way { stroke: light-dark(#9a6a42, #c99b6d); }
+.road:hover .way { stroke: var(--accent); }
+.road[data-selected] .way { stroke: var(--accent); }
+.new-road { stroke: var(--accent); pointer-events: none; }
+.road-point { fill: var(--raised); stroke: var(--accent); }
+.road-point[data-point] { cursor: move !important; }
+.road-point[data-tied] { fill: var(--accent); }
+.paint { fill: none; stroke: var(--soil, var(--family)); stroke-opacity: 0.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.paint[data-erase] { stroke: var(--bg); }
+.brush-ring { fill: none; stroke: var(--ink); pointer-events: none; }
+.map-place { cursor: pointer; outline: none; }
+.map-place .disc { fill: light-dark(#fffaf0, #26282a); stroke: var(--ink); stroke-width: 1.1; }
+.map-place .double { fill: none; stroke: var(--ink); stroke-width: 1.1; }
+.map-place .sign { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.map-place .star { fill: light-dark(#b8862b, #e0b95f); stroke: light-dark(#fffaf0, #26282a); stroke-width: 1.2; paint-order: stroke; }
+.map-place text { fill: var(--text); font: 500 12px var(--ui); text-anchor: middle; paint-order: stroke; stroke: light-dark(#fffaf0, #26282a); stroke-width: 3.5px; stroke-linejoin: round; }
+.map-place[data-capital='1'] text { font-size: 13.5px; font-weight: 700; }
+.map-place[data-capital='2'] text { font-weight: 650; }
+.map-place:is(:hover, :focus-visible) .disc { stroke: var(--accent); stroke-width: 2; }
+.map-place[data-selected] .disc { stroke: var(--accent); stroke-width: 2.6; }
+.map-place .ring { fill: color-mix(in srgb, var(--event) 22%, transparent); stroke: var(--event); stroke-width: 2; }
+.event-flag { cursor: pointer; outline: none; }
+.event-flag path { fill: var(--event); stroke: light-dark(#fffaf0, #26282a); stroke-width: 1; paint-order: stroke; }
+.event-flag text { fill: var(--bg); font: 600 8.5px var(--ui); text-anchor: middle; }
+.scale-bar path { fill: none; stroke: var(--ink); cursor: move; }
+.scale-bar .hit { fill: transparent; stroke: none; cursor: move; }
+.scale-bar text { fill: var(--ink); font: 500 12px var(--ui); text-anchor: middle; paint-order: stroke; stroke: var(--soil, light-dark(#e4eef0, #1b2a31)); stroke-width: 3px; cursor: move; }
+.scale-bar .grip { fill: var(--raised); stroke: var(--accent); cursor: ew-resize; opacity: 0; }
+.scale-bar:hover .grip, .scale-bar[data-selected] .grip { opacity: 1; }
+.scale-bar[data-selected] path { stroke: var(--accent); }
+.crop-frame .outside { fill: var(--bg); fill-opacity: 0.72; pointer-events: none; }
+.crop-frame rect { fill: transparent; stroke: var(--accent); cursor: move; }
+.crop-frame .corner { fill: var(--raised); }
+.crop-frame [data-corner='nw'], .crop-frame [data-corner='se'] { cursor: nwse-resize; }
+.crop-frame [data-corner='ne'], .crop-frame [data-corner='sw'] { cursor: nesw-resize; }
+.atlas-options { position: absolute; left: 50%; bottom: 14px; translate: -50%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 16px; width: max-content; max-width: calc(100% - 28px); padding: 7px 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: 12.5px; }
+.atlas-options label { display: inline-flex; align-items: center; gap: 8px; color: var(--quiet); }
+.atlas-options input[type='range'] { width: 90px; padding: 0; }
+.atlas-options .switch button { display: grid; padding: 4px 9px; }
+.atlas-options p { display: flex; align-items: center; gap: 12px; }
+.atlas-options select, .own-ratio input { border-color: var(--line-strong); max-width: 190px; }
+.swatches, .ratios { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.swatches button, .ratios button { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-color: transparent; }
+.swatches i { width: 14px; height: 14px; border-radius: 4px; background: var(--soil); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:is(.swatches, .ratios, .signs) button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.own-ratio { display: flex; gap: 4px; }
+.own-ratio input { width: 62px; }
+.signs { display: flex; flex-wrap: wrap; gap: 2px; }
+.signs button { display: grid; padding: 4px; border-color: transparent; color: var(--quiet); }
+.map-form.event-card { padding: 8px 12px; }
+.atlas-panel .peek-title { margin-bottom: 6px; }
+.atlas-panel h2.peek-title { margin-left: 0; width: 100%; }
+.atlas-panel > section { margin: 20px 0; }
+.atlas-panel .row > span { display: inline-flex; align-items: center; gap: 7px; }
+.atlas-panel .signs { margin: 12px 0; }
+.link-field .combobox input { margin-left: 0; border-color: var(--line-strong); padding: 5px 8px; }
+.link-field { margin-bottom: 12px; }
+.linked { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.atlas-panel .fields select { width: 100%; margin-left: -7px; }
+.atlas-panel .actions, .put { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0; }
+.put .text { text-align: left; }
+.colours { display: flex; flex-wrap: wrap; gap: 6px 5px; }
+.colours .swatch { display: grid; place-items: center; width: 18px; height: 18px; color: var(--bg); }
+.colours .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--family); }
+.linked-entry { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.linked-entry .connections { margin-top: 18px; }
+.lies-in { display: flex; align-items: center; gap: 12px; }
+.lies-in .check { flex: none; font-size: 12.5px; color: var(--quiet); }
+.fact { margin: 8px 0; font: 300 17px/1.5 var(--book); }
+.scale-fields { display: flex; gap: 6px; margin: 12px 0; }
+.scale-fields input { width: 50%; border-color: var(--line-strong); padding: 5px 8px; }
+/* As thick as the border on the map. */
+.tier-mark { flex: none; display: inline-block; width: 14px; height: 11px; border: 3px solid var(--family, var(--quiet)); border-radius: 3px; }
+.tier-mark[data-tier='2'] { border-width: 2px; }
+.tier-mark[data-tier='3'] { border-width: 1.2px; }
+.tier-mark[data-tier='4'] { border-width: 0.7px; }
+
 /* Story */
 .story { display: grid; grid-template-columns: 272px minmax(0, 1fr) auto; min-height: 0; }
 .lines { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 6px 2px; }

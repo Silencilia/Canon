@@ -18,6 +18,7 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
+    "clipper2-ts": "^3.0.1",
     "d3-contour": "^4.0.3",
     "d3-force": "^3.0.1",
     "react": "^19.3.1",

@@ -69,11 +69,12 @@ const storyFrom = (old: Partial<StoryLists>) => ({
 export function migrate(saved: unknown): World {
   const data = saved as { version?: number; entries?: unknown } | null
   if (!data || !Array.isArray(data.entries)) throw new Error(t('That file is not a Canon world.'))
-  if (data.version === 4) return data as World
+  // Maps came later than the version, so a world from before them has none.
+  if (data.version === 4) return 'maps' in data ? (data as World) : ({ ...data, maps: [] } as unknown as World)
   if ((data.version ?? 1) > 4) throw new Error(t('This world was saved by a newer version of Canon.'))
   if (data.version === 3) {
     const { storylines, chapters, scenes, entries, ...rest } = data as World3
-    return { ...rest, version: 4, entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World
+    return { ...rest, version: 4, maps: [], entries: entries.map(entryFrom), ...storyFrom({ storylines, chapters, scenes }) } as World
   }
 
   const old = data as unknown as OldWorld

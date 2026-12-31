@@ -9,7 +9,8 @@ import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 import { Name, UnwrittenMark } from './Name'
 
-const DRAG = 'application/x-canon-entry'
+/** What a dragged entry is carried as. The map takes places by it. */
+export const DRAG = 'application/x-canon-entry'
 
 type Dragged = { kind: 'entry'; item: Entry } | { kind: 'folder'; item: Folder } | { kind: 'type'; item: EntryTypeDef }
 

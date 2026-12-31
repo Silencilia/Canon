@@ -12,12 +12,14 @@ import { Icon } from './Icon'
 import { Name } from './Name'
 
 /** Finds an entry by any of its names, or makes a new one. */
-export function EntryPicker({ label, placeholder, classes, createIn = classes, exclude = [], autoFocus, onPick }: {
+export function EntryPicker({ label, placeholder, classes, createIn = classes, newType, exclude = [], autoFocus, onPick }: {
   label: string
   placeholder: string
   classes: ClassId[]
   /** Classes offered for a new entry, when not every class that can be picked. */
   createIn?: ClassId[]
+  /** The type a new entry of a class gets, when not the first one. */
+  newType?(classId: ClassId): string
   exclude?: string[]
   autoFocus?: boolean
   onPick(entry: Entry): void
@@ -36,7 +38,7 @@ export function EntryPicker({ label, placeholder, classes, createIn = classes, e
     const name = query.trim()
     if (name && !found.some((s) => s.exact)) {
       for (const classId of createIn) {
-        const type = world.types.find((t) => t.id === store.firstType(classId))!
+        const type = world.types.find((t) => t.id === (newType ?? store.firstType)(classId))!
         list.push({ key: `create-${classId}`, label: t('Create “{name}”', { name }), hint: known(type.name), pick: () => onPick(store.createEntry(name, type.id)) })
       }
     }

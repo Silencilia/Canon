@@ -123,6 +123,26 @@ describe('a file that is not quite right', () => {
     expect(store.get('a')!.forms).toEqual([{ id: expect.any(String), age: '12', weight: 35, texts: { en: { title: 'Childhood' } } }])
     expect(store.get('b')).not.toHaveProperty('forms')
   })
+  it('keeps the parts of a map that make sense', async () => {
+    const { store } = await open()
+    const shape = [[0, 0, 100, 0, 100, 100]]
+    const map = {
+      id: 'm',
+      regions: [{ id: 'r', parentId: 's', entryId: 'gone', shape }, { id: 's', parentId: 'r', colour: 12, capitalId: 'p', shape }],
+      places: [{ id: 'p', entryId: 'a', icon: 'castle', x: 1, y: 2 }],
+      roads: [{ id: 'one', points: [{ x: 1, y: 1 }] }, { id: 'two', points: [{ x: 1, y: 2, placeId: 'p' }, { x: 9, y: 9, placeId: 'q' }] }],
+      ground: { forest: shape, lava: shape },
+      scale: { x: 0, y: 0, length: 0, distance: 5 },
+    }
+    expect((await importWorld(store, fileOf({ version: 4, entries: [entry('a')], maps: [map] }))).dropped).toBe(3)
+    expect(store.world.maps).toEqual([{
+      id: 'm', name: '', frame: { left: 0, top: 0, width: 1600, height: 1000 },
+      regions: [{ id: 'r', shape }, { id: 's', parentId: 'r', capitalId: 'p', shape }],
+      places: [{ id: 'p', entryId: 'a', icon: 'area', x: 1, y: 2 }],
+      roads: [{ id: 'two', points: [{ x: 1, y: 2, placeId: 'p' }, { x: 9, y: 9 }] }],
+      ground: { forest: shape },
+    }])
+  })
   it('drops what leads nowhere, and counts it', async () => {
     const { store } = await open()
     const date = { calendarId: 'gone', year: 3, precision: 'year' }
@@ -150,6 +170,7 @@ describe('a file that is not quite right', () => {
     ['two entries with one id', { version: 4, entries: [entry('a'), entry('a')] }, 'entries[1]'],
     ['a list that is not one', { version: 4, entries: [], relations: {} }, 'relations'],
     ['a text the editor could not show', { version: 4, entries: [entry('a', { texts: { en: { body: { type: 'doc', content: [{ type: 'script' }] } } } })] }, 'entries[0]'],
+    ['a map with half a point', { version: 4, entries: [], maps: [{ id: 'm', ground: { land: [[1, 2, 3, 4, 5, 6, 7]] } }] }, 'maps[0]'],
     ['a scene without a chapter', { version: 4, entries: [], scenes: [{ id: 's', chapterId: 'none' }] }, 'scenes[0]'],
   ])('refuses %s, and changes nothing', async (_, value, message) => {
     const { store, worlds } = await open()
