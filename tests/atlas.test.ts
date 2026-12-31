@@ -63,20 +63,41 @@ describe('regions', () => {
   it('never overlap, and one inside another never sticks out', () => {
     let map = paintRegion(countries(), 'p', line([300, 300], [850, 300]))
     sound(map)
-    // The province took land for its country too, from the other one.
-    expect(regionsAt(map, { x: 800, y: 300 }).map((r) => r.id)).toEqual(['a', 'p'])
     map = paintRegion(map, 'b', dab(320, 300, 60))
     sound(map)
     expect(regionsAt(map, { x: 320, y: 300 }).map((r) => r.id)).toEqual(['b'])
   })
-  it('make every region around them grow when painted past its border', () => {
+  it('inside another one never change the border around them, whatever tool is used', () => {
     let map = countries()
-    map = { ...map, regions: [...map.regions, { id: 'q', parentId: 'p', shape: [] }] }
+    map = { ...map, regions: [...map.regions, { id: 'q', parentId: 'p', shape: [] }, { id: 's', parentId: 'a', shape: [] }] }
+    map = addLand(map, line([300, 300], [300, 700]))
+    // Over the coast, over free land and into the other country.
+    const far = natural(brushed([{ x: 300, y: 700 }, { x: 300, y: 300 }, { x: 900, y: 300 }], 50), 50, 0.6)
     for (const onLand of [false, true]) {
-      const next = paintRegion(addLand(map, line([300, 300], [300, 700])), 'q', natural(line([300, 300], [300, 650]), 50, 0.6), onLand, 1000)
+      const next = paintRegion(map, 'p', far, onLand, 1000)
+      expect(next.ground).toBe(map.ground)
+      for (const id of ['a', 'b']) expect(shape(next, id)).toBe(shape(map, id))
+      expect(regionsAt(next, { x: 460, y: 300 }).map((r) => r.id)).toEqual(['a', 'p'])
+      expect(regionsAt(next, { x: 300, y: 650 })).toEqual([])
       sound(next)
-      expect(regionsAt(next, { x: 300, y: 620 }).map((r) => r.id)).toEqual(['a', 'p', 'q'])
+      // Two levels down as well, and beside a neighbour, which does give way.
+      const deep = paintRegion(next, 'q', far, onLand, 1000)
+      for (const id of ['a', 'p', 'b']) expect(shape(deep, id)).toBe(shape(next, id))
+      const beside = paintRegion(deep, 's', dab(300, 300, 60), onLand)
+      expect(shape(beside, 'a')).toBe(shape(map, 'a'))
+      expect(regionsAt(beside, { x: 300, y: 300 }).map((r) => r.id)).toEqual(['a', 's'])
+      sound(beside)
     }
+    const filled = fillRegion(map, 's', { x: 460, y: 300 })!
+    const erased = eraseRegion(filled, 's', far)
+    for (const next of [filled, erased]) {
+      expect(shape(next, 'a')).toEqual(shape(map, 'a'))
+      expect(areaOf(landOf(next))).toBe(areaOf(landOf(map)))
+    }
+    // Wholly outside, or before there is anything around it, nothing happens.
+    expect(paintRegion(map, 'p', dab(900, 300))).toBe(map)
+    expect(fillRegion(map, 'p', { x: 900, y: 300 })).toBeNull()
+    expect(paintRegion({ ...map, regions: [{ id: 'x', shape: [] }, { id: 'y', parentId: 'x', shape: [] }] }, 'y', dab(300, 300)).regions[1].shape).toEqual([])
   })
   it('get their class from who they belong to', () => {
     let map = countries()
