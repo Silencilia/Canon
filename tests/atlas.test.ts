@@ -6,7 +6,7 @@ import {
 import { migrate } from '../src/data/migrate'
 import { sampleWorld } from '../src/data/sample'
 import { addRoad, eraseRoads, joinPlace, lengthOf, linkId, moveNode, networkOf, NO_ROADS, piecesOf, removeNode, stretchOf } from '../src/data/roads'
-import { areaOf, brushed, curveLength, cut, depths, holds, natural, overlap, parts, thinned, type Shape } from '../src/data/shapes'
+import { areaOf, brushed, centreOf, curveLength, cut, depths, holds, natural, overlap, parts, thinned, type Shape } from '../src/data/shapes'
 import { CodexStore } from '../src/data/store'
 import type { Repository } from '../src/data/repository'
 import { framed } from '../src/ui/AtlasView'
@@ -235,6 +235,17 @@ describe('borders', () => {
     expect(Math.min(...xs)).toBeGreaterThan(400)
     // A river to the sea changes nothing about it.
     expect(flat(paintGround(countries(), 'water', line([300, 300], [300, 600])), 'a')).toEqual([])
+  })
+})
+
+describe('the centre of a region', () => {
+  it('is in the middle of its largest part, and always inside it', () => {
+    const island = [[900, 0, 950, 0, 950, 50, 900, 50]]
+    expect(centreOf([[100, 100, 500, 100, 500, 300, 100, 300], ...island])).toEqual({ x: 300, y: 200 })
+    // A country around a bay has its centre of mass in the water.
+    const bay = [[0, 0, 600, 0, 600, 600, 500, 600, 500, 100, 100, 100, 100, 600, 0, 600]]
+    expect(holds(bay, centreOf(bay)!)).toBe(true)
+    expect(centreOf([])).toBeNull()
   })
 })
 

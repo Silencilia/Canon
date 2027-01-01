@@ -7,7 +7,7 @@ import {
 import { formatRange } from '../data/dates'
 import { byDate } from '../data/derive'
 import { addRoad, eraseRoads, joinPlace, linkId, moveNode, nearestRoad, networkOf, piecePath, piecesOf, removeLinks, removeNode, split, stretchOf, type RoadNet, type RoadPoint } from '../data/roads'
-import { brushed, curvePath, cut, middleOf, natural, overlap, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
+import { brushed, centreOf, curvePath, cut, middleOf, natural, overlap, roundPoint, thinned, toPath, type Point, type Shape } from '../data/shapes'
 import { classOf, mainName, titleOf, type Entry } from '../data/types'
 import { t } from '../i18n'
 import { AtlasPanel, regionTree, type Thing } from './AtlasPanel'
@@ -546,10 +546,12 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const inside = (p: Point) => !!crop || inFrame(frame, p)
   // The first class goes on top, because its borders are the widest.
   const tiers = shown.regions.map((r) => ({ r, tier: tierOf(shown, r.id) })).sort((a, b) => b.tier - a.tier)
-  /** Each region's name stands where its own land is, clear of the regions and places inside it. */
+  /** The name of a first class region stands in its centre. Any other stands where its own land is, clear of those names and of the regions and places inside it. */
   const spots = useMemo(() => {
     const own = (r: MapRegion) => cut(r.shape, ...map.regions.filter((x) => x.parentId === r.id).map((x) => x.shape))
-    return new Map(map.regions.map((r) => [r.id, middleOf(own(r), map.places) ?? middleOf(r.shape, map.places)]))
+    const centres = new Map(map.regions.filter((r) => !r.parentId).map((r) => [r.id, centreOf(r.shape)]))
+    const taken = [...map.places, ...[...centres.values()].filter((p) => p !== null)]
+    return new Map(map.regions.map((r) => [r.id, centres.has(r.id) ? centres.get(r.id)! : (middleOf(own(r), taken) ?? middleOf(r.shape, taken))]))
   }, [map.regions, map.places])
   const painting = tool === 'regions' || tool === 'ground'
   const paintColour = tool === 'regions' ? { 'data-colour': erasing ? 8 : region ? colourOf(map, region) : 4 } : { 'data-ground': erasing ? 'land' : ground }
