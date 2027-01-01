@@ -38,6 +38,8 @@ interface Props {
   select(thing: Thing | null, from?: WorldMap): void
   remove(thing: Thing): void
   onPaint(id: string): void
+  moving: boolean
+  onMove(): void
   onNewInside(id: string): void
   /** Lets the user click where an entry goes. */
   onPlace(entry: Entry): void
@@ -152,7 +154,7 @@ function LinkField({ entry, label, classes, createIn, newType, exclude, onLink }
 
 const usedOn = (map: WorldMap) => [...map.regions, ...map.places].flatMap((x) => x.entryId ?? [])
 
-function RegionPanel({ map, region, asked, edit, select, remove, onPaint, onNewInside }: Props & { region: MapRegion }) {
+function RegionPanel({ map, region, asked, edit, select, remove, onPaint, moving, onMove, onNewInside }: Props & { region: MapRegion }) {
   const { store, world, lang } = useCanon()
   const entry = store.get(region.entryId)
   const tier = tierOf(map, region.id)
@@ -208,6 +210,7 @@ function RegionPanel({ map, region, asked, edit, select, remove, onPaint, onNewI
       )}
       <p className="actions">
         <button onClick={() => onPaint(region.id)}>{t('Paint')}</button>
+        {region.shape.length > 0 && <button aria-pressed={moving} title={t('Moves it with everything in it')} onClick={onMove}>{t('Move')}</button>}
         <button onClick={() => onNewInside(region.id)}>{t('New region inside it')}</button>
       </p>
       {entry && <Linked entry={entry} />}

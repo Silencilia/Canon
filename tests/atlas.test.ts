@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addLand, blankMap, bordersOf, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, mouthsOf, movePlace, newRegion, paintGround, paintRegion, regionByRelations,
+  addLand, blankMap, bordersOf, capitalOf, cropped, distanceText, eraseRegion, eventsOn, fillGround, fillRegion, GROUNDS, landOf, mouthsOf, movePlace, moveRegion, newRegion, paintGround, paintRegion, regionByRelations,
   regionsAbove, regionsAt, removePlace, removeRegion, setCapital, setParent, snapped, tierOf, type WorldMap,
 } from '../src/data/atlas'
 import { migrate } from '../src/data/migrate'
@@ -123,6 +123,41 @@ describe('regions', () => {
     expect(at(both, 340, 580)).toEqual(['a', 'w'])
     expect(at(both, 660, 580)).toEqual(['a'])
   })
+  it('move with everything in them, over what is there, and leave ocean behind', () => {
+    let map = paintGround(countries(), 'forest', dab(300, 300, 40))
+    map = { ...map, places: [{ id: 'in', icon: 'city', x: 300, y: 300 }, { id: 'out', icon: 'city', x: 900, y: 300 }], roads: addRoad(NO_ROADS, [{ x: 300, y: 300, placeId: 'in' }, { x: 900, y: 300, placeId: 'out' }], 5) }
+    const next = moveRegion(map, 'a', { x: 300, y: 50 })
+    sound(next)
+    expect(areaOf(shape(next, 'a'))).toBeCloseTo(areaOf(shape(map, 'a')), 0)
+    expect(holds(landOf(next), { x: 200, y: 300 })).toBe(false)
+    expect(regionsAt(next, { x: 600, y: 350 }).map((r) => r.id)).toEqual(['a', 'p'])
+    expect(holds(next.ground.forest!, { x: 600, y: 350 })).toBe(true)
+    expect(holds(next.ground.forest!, { x: 300, y: 300 })).toBe(false)
+    // The neighbour gives way.
+    expect(regionsAt(next, { x: 760, y: 350 }).map((r) => r.id)).toEqual(['a'])
+    expect(next.places.map((p) => [p.x, p.y])).toEqual([[600, 350], [900, 300]])
+    expect(next.roads.nodes.find((n) => n.placeId === 'in')).toMatchObject({ x: 600, y: 350 })
+    expect(next.roads.links).toEqual(map.roads.links)
+  })
+  it('inside another one move within its border, and leave its plain land behind', () => {
+    let map = countries()
+    map = { ...map, regions: [...map.regions, { id: 's', parentId: 'a', shape: [] }], places: [{ id: 'west', icon: 'city', x: 240, y: 300 }, { id: 'east', icon: 'city', x: 360, y: 300 }] }
+    map = paintGround(paintRegion(map, 's', dab(430, 300, 50)), 'forest', dab(300, 300, 70))
+    const next = moveRegion(map, 'p', { x: 150, y: 0 })
+    sound(next)
+    for (const id of ['a', 'b']) expect(shape(next, id)).toBe(shape(map, id))
+    expect(areaOf(landOf(next))).toBeCloseTo(areaOf(landOf(map)), 0)
+    expect(regionsAt(next, { x: 250, y: 300 }).map((r) => r.id)).toEqual(['a'])
+    expect(holds(next.ground.land!, { x: 250, y: 300 })).toBe(true)
+    expect(holds(next.ground.forest!, { x: 450, y: 300 })).toBe(true)
+    // It covers its neighbour, and is cut off at the coast.
+    expect(regionsAt(next, { x: 430, y: 300 }).map((r) => r.id)).toEqual(['a', 'p'])
+    expect(areaOf(shape(next, 'p'))).toBeLessThan(areaOf(shape(map, 'p')))
+    expect(next.places.map((p) => p.x)).toEqual([390, 360])
+    // Wholly outside, or nowhere, nothing happens.
+    expect(moveRegion(map, 'p', { x: 600, y: 0 })).toBe(map)
+    expect(moveRegion(map, 'p', { x: 0, y: 0 })).toBe(map)
+  })
   it('get their class from who they belong to', () => {
     let map = countries()
     expect(['a', 'p'].map((id) => tierOf(map, id))).toEqual([1, 2])
@@ -178,7 +213,7 @@ describe('regions', () => {
       const size = 10 + next(90)
       const stroke = natural(brushed([from, { x: from.x + next(300) - 150, y: from.y + next(300) - 150 }], size), size, 0.6)
       const what = next(10)
-      map = what < 6 ? paintRegion(map, id, stroke, what === 0, 2000) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? eraseRegion(map, undefined, stroke) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
+      map = what < 6 ? paintRegion(map, id, stroke, what === 0, 2000) : what === 6 ? eraseRegion(map, id, stroke) : what === 7 ? paintGround(map, 'forest', stroke) : what === 8 ? (i % 2 ? moveRegion(map, id, { x: next(400) - 200, y: next(400) - 200 }) : eraseRegion(map, undefined, stroke)) : setParent(map, id, next(3) ? ids[next(ids.length)] : undefined)
       if (i % 10 === 9) sound(map)
     }
     expect(areaOf(landOf(map))).toBeGreaterThan(100000)

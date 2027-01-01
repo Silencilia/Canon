@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as Press } from 'react'
 import {
-  blankMap, bordersOf, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, nearestPlace, newRegion,
-  paintGround, paintRegion, parentOf, PLACE_ICONS, regionsAt, removePlace, removeRegion, snapped, tierOf,
+  blankMap, bordersOf, capitalOf, colourOf, cropped, distanceText, eraseRegion, eventsOn, extentOf, fillGround, fillRegion, GROUNDS, inFrame, movePlace, moveRegion, nearestPlace, newRegion,
+  paintGround, paintRegion, parentOf, PLACE_ICONS, regionsAt, regionsWithin, removePlace, removeRegion, snapped, tierOf,
   type Frame, type Ground, type MapPlace, type MapRegion, type PlaceIcon, type WorldMap,
 } from '../data/atlas'
 import { formatRange } from '../data/dates'
@@ -18,7 +18,8 @@ import { Icon, type IconName } from './Icon'
 import { PlacesNav } from './PlacesView'
 import { WritingLanguage } from './Writing'
 
-type Tool = 'select' | 'regions' | 'ground' | 'places' | 'roads' | 'scale' | 'crop'
+/** A region is moved from its own panel, so that tool has no button among the others. */
+type Tool = 'select' | 'move' | 'regions' | 'ground' | 'places' | 'roads' | 'scale' | 'crop'
 export const TOOLS: [Tool, IconName, string][] = [
   ['select', 'pointer', 'Select and move'],
   ['regions', 'regions', 'Paint regions'],
@@ -57,6 +58,7 @@ interface Camera {
 type Drag =
   | { does: 'pan'; x: number; y: number; camera: Camera; moved: boolean }
   | { does: 'place'; id: string; from: Point; moved: boolean }
+  | { does: 'region'; id: string; from: Point; moved: boolean }
   | { does: 'paint'; points: Point[] }
   | { does: 'road'; points: Point[] }
   | { does: 'unroad'; points: Point[] }
@@ -261,7 +263,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const around = region && parentOf(map, region.id)
   const OUTSIDE = (r: MapRegion) => {
     const name = r.entryId && store.get(r.entryId) ? mainName(store.get(r.entryId)!, lang) : t('Unnamed region')
-    return r.shape.length ? t('This region stays inside {name}. Paint within its border.', { name }) : t('This region goes inside {name}, which has no land yet. Paint that one first.', { name })
+    return r.shape.length ? t('This region stays inside {name}. Keep it within that border.', { name }) : t('This region goes inside {name}, which has no land yet. Paint that one first.', { name })
   }
   const strokeOf = (points: Point[]): Shape => natural(brushed(points, size), size, rugged / 100)
   /** Going back and forth with a rugged brush leaves small gaps that nobody meant. */
@@ -404,6 +406,8 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
         if (placing) setTool('select')
         return
       }
+      if (tool === 'move' && region && regionsAt(map, p).includes(region)) return setDrag({ does: 'region', id: region.id, from: p, moved: false })
+      if (tool === 'move') return setDrag(pan())
       const scale = target.closest<SVGElement>('[data-scale]')?.dataset.scale
       if (scale && map.scale) {
         select({ kind: 'scale', id: 'scale' })
@@ -461,13 +465,21 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
       if (!d) return
       const p = toMap(onScreen(e))
       if (d.does === 'pan') {
-        if (!d.moved && e.button === 0 && tool === 'select') click(p)
+        if (!d.moved && e.button === 0 && (tool === 'select' || tool === 'move')) {
+          setTool('select')
+          click(p)
+        }
       } else if (d.does === 'paint') finishPaint(d.points)
       else if (d.does === 'road') {
         const points: RoadPoint[] = snap ? snapped(map, d.points, SNAP * k) : d.points
         finishRoad(thinned(points, 2.5 * k, (q) => !!q.placeId))
       } else if (d.does === 'unroad') editRoads((net) => eraseRoads(net, brushed(d.points, roadEraser)))
-      else if (d.does === 'bend' && d.moved) {
+      else if (d.does === 'region') {
+        if (!d.moved) return
+        const next = moveRegion(latest(), d.id, { x: p.x - d.from.x, y: p.y - d.from.y })
+        setSaid(next === latest() && around ? OUTSIDE(around) : '')
+        edit(() => next)
+      } else if (d.does === 'bend' && d.moved) {
         const next = shown
         edit(() => next)
         // The bend made two links out of the one that was selected.
@@ -547,6 +559,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
   const hint =
     said ||
     (placing && t('Click where {name} goes. Esc cancels.', { name: label(store.get(placing), '') })) ||
+    (tool === 'move' && region && t('Drag {name} to where it goes. Esc when done.', { name: label(store.get(region.entryId), t('Unnamed region')) })) ||
     (tool === 'scale' && !map.scale && t('Click where the scale goes.')) ||
     (tool === 'roads' && line === 'points' && (planning.length ? t('Double-click or press Enter to finish. Backspace takes back the last point.') : t('Click to place the points of the road.'))) ||
     (event && `${titleOf(event, lang)} · ${found ? t('{n} of those involved are on this map', { n: found }) : t('Nobody involved is on this map')}`)
@@ -558,7 +571,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
           <button className="list-toggle" aria-pressed={listed} title={t('Show the list of places')} aria-label={t('Show the list of places')} onClick={onList}><Icon name="entries" /></button>
           <div className="tools-bar" role="group" aria-label={t('Tools')}>
             {TOOLS.map(([id, sign, name]) => (
-              <button key={id} aria-pressed={tool === id} title={t(name)} aria-label={t(name)} onClick={() => setTool(id)}>
+              <button key={id} aria-pressed={tool === id || (tool === 'move' && id === 'select')} title={t(name)} aria-label={t(name)} onClick={() => setTool(id)}>
                 <Icon name={sign} size={20} />
               </button>
             ))}
@@ -619,6 +632,13 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
               {stretch && <path className="chosen-road" d={piecePath(stretch)} strokeWidth={2.8 * PEN} />}
               {planned.length > 0 && <path className="new-road" d={curvePath(planned)} strokeWidth={2.5 * PEN} />}
               {drag?.does === 'road' && <path className="new-road" d={`M${drag.points.map((p) => `${p.x} ${p.y}`).join('L')}`} strokeWidth={2.5 * PEN} />}
+              {drag?.does === 'region' && drag.moved && cursor && region && (
+                <g clipPath={around && `url(#atlas-${around.id})`}>
+                  <g className="moving" data-colour={colourOf(map, region)} transform={`translate(${cursor.x - drag.from.x} ${cursor.y - drag.from.y})`}>
+                    {[region, ...regionsWithin(map, region.id)].map((r) => <path key={r.id} d={pathOf(r.shape)} strokeWidth={borderOf(tierOf(map, r.id)) * PEN} />)}
+                  </g>
+                </g>
+              )}
               {drag?.does === 'paint' && <path className="paint" {...paintColour} data-erase={(erasing && tool === 'regions') || undefined} clipPath={around && !erasing && tool === 'regions' ? `url(#atlas-${around.id})` : undefined} d={toPath(strokeOf(drag.points))} />}
               {drag?.does === 'unroad' && <path className="paint" data-erase="" d={toPath(brushed(drag.points, roadEraser))} />}
             </g>
@@ -649,7 +669,7 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
             {painting && way !== 'bucket' && cursor && <circle className="brush-ring" cx={cursor.x} cy={cursor.y} r={size} strokeWidth={1.2 * k} />}
             {crop && <CropFrame frame={crop} around={{ ...cam, width: view.width * k, height: view.height * k }} k={k} />}
           </svg>
-          {tool !== 'select' && tool !== 'scale' && (
+          {tool !== 'select' && tool !== 'move' && tool !== 'scale' && (
             <div className="atlas-options" role="group" aria-label={t(TOOLS.find(([id]) => id === tool)![2])}>
               {painting && (
                 <>
@@ -756,6 +776,8 @@ function Atlas({ map, listed, onList }: { map: WorldMap; listed: boolean; onList
         select={select}
         remove={remove}
         onPaint={(id) => { select({ kind: 'region', id }); setTool('regions'); setWay('brush') }}
+        moving={tool === 'move'}
+        onMove={() => setTool(tool === 'move' ? 'select' : 'move')}
         onNewInside={startRegion}
         onPlace={(e) => { setTool('places'); setIcon(signFor(e)); setPlacing(e.id) }}
         onPointAt={setPointed}
