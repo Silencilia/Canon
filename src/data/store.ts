@@ -5,7 +5,7 @@ import { convertDate, withoutCalendar, type WorldDate } from './dates'
 import { withoutRelationType } from './relationKinds'
 import type { Repository } from './repository'
 import type { ClassId, EntryTypeDef } from './taxonomy'
-import { chapterName } from './sample'
+import { chapterName, withOutline } from './sample'
 import { langOf, newTexts, textIn, withText, type Lang, type Text } from './text'
 import { inListOrder, titleOf } from './types'
 import type { Chapter, Entry, Folder, Moment, Relation, Scene, Storyline, World } from './types'
@@ -62,6 +62,7 @@ export class CodexStore {
     /** The language being written in, which is also the one names are shown in. */
     public lang: Lang = 'en',
   ) {
+    this.world = withOutline(world)
     this.reindex()
   }
 
@@ -325,12 +326,12 @@ export class CodexStore {
 
   async openWorld(id: string) {
     await this.leave()
-    this.replace(await this.repository.load(id))
+    this.replace(withOutline(await this.repository.load(id)))
   }
 
   async addWorld(world: World) {
     await this.leave()
-    this.replace(world)
+    this.replace(withOutline(world))
     await this.flush()
   }
 

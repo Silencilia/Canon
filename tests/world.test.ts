@@ -4,7 +4,9 @@ import { castOf, continuityIssues, datedEvents, holdsAt, sceneRange, scenesInOrd
 import { migrate } from '../src/data/migrate'
 import { lanternCoast } from './lanternCoast'
 import type { Repository } from '../src/data/repository'
+import { blankWorld, withOutline } from '../src/data/sample'
 import { CodexStore } from '../src/data/store'
+import type { Texts } from '../src/data/text'
 import { classOf, isNote } from '../src/data/types'
 import { insideOf, layOut, RADIUS, boxPath, regionPath, type MapNode, type Point } from '../src/ui/mapLayout'
 
@@ -187,6 +189,18 @@ describe('migrate', () => {
     expect(next.entries[0].texts).toEqual({ en: { title: 'Scratchpad', summary: 'mine', body: null } })
     const ids = new Set(next.entries.map((e) => e.id))
     expect(next.relations.every((r) => ids.has(r.from) && ids.has(r.to))).toBe(true)
+  })
+  it('calls the free writing page Outline, unless the user has named it', () => {
+    const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mine' }] }] }
+    const page = (texts: Texts) => {
+      const world = blankWorld('W')
+      return withOutline({ ...world, entries: [{ ...world.entries[0], texts }] }).entries[0].texts
+    }
+    const text = (title: string) => ({ title, summary: '', body })
+    expect(page({ zh: text('草稿页') })).toEqual({ en: { title: 'Outline', summary: '', body: null }, zh: text('大纲') })
+    expect(page({ en: text('Scratch page') })).toEqual({ en: text('Outline'), zh: { title: '大纲', summary: '', body: null } })
+    expect(page({ zh: text('我的笔记') })).toEqual({ zh: text('我的笔记') })
+    expect(page({ en: text('Outline'), zh: text('草稿页') })).toEqual({ en: text('Outline'), zh: text('草稿页') })
   })
   it('sorts a version 2 world into the new types and keeps the user’s own relations', () => {
     const old = (id: string, type: string, more = {}) => ({ id, type, names: [{ text: id, kind: 'main' }], summary: '', body: null, ...more })

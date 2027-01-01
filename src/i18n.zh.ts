@@ -232,6 +232,7 @@ export const ZH: Record<string, string> = {
   'Other ways to write {name}': '{name}的其他写法',
   'Part of that file can’t be read: {where}.': '文件中有一部分无法读取：{where}。',
   Password: '密码',
+  'Page title': '页面标题',
   'Paste your key': '粘贴密钥',
   'Pictures that could not be brought along: {n}.': '未能带上的图片：{n} 张。',
   'Point of view': '视角人物',

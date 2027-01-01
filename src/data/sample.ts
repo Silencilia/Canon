@@ -6,8 +6,8 @@ import { defaultFamilies, defaultRelationTypes } from './relationKinds'
 import { sampleMap } from './sampleMap'
 import { FORMS, WORDS } from './sampleText'
 import { defaultTypes, NOTE } from './taxonomy'
-import { LANGS, langOf, newTexts, textIn, type Lang, type Texts } from './text'
-import type { AliasKind, Chapter, Entry, Moment, Relation, Scene, Storyline, World } from './types'
+import { LANGS, langOf, newTexts, textIn, withText, type Lang, type Texts } from './text'
+import { isNote, type AliasKind, type Chapter, type Entry, type Moment, type Relation, type Scene, type Storyline, type World } from './types'
 
 /**
  * The world a new user starts with. It is small enough to read in one sitting, and uses
@@ -261,6 +261,20 @@ export function sampleWorld(): World {
 
 export const chapterName = (n: number, lang: Lang) => (lang === 'zh' ? `第${n}章` : `Chapter ${n}`)
 
+/** What the free writing page is called until the user renames it. It starts out named in both languages. */
+export const outlineTexts = (texts: Texts = {}): Texts => withText(withText(texts, 'en', { title: 'Outline' }), 'zh', { title: '大纲' })
+
+const OLD_NAMES = ['Scratch page', '草稿页']
+
+/** Calls the free writing page by its present name, unless the user has given it one of their own in any language. */
+export function withOutline(world: World): World {
+  const old = (e: Entry) => {
+    const titles = LANGS.map((lang) => textIn(e, lang).title.trim()).filter(Boolean)
+    return isNote(e) && titles.length > 0 && titles.every((title) => OLD_NAMES.includes(title))
+  }
+  return world.entries.some(old) ? { ...world, entries: world.entries.map((e) => (old(e) ? { ...e, texts: outlineTexts(e.texts) } : e)) } : world
+}
+
 /** A new world with nothing in it but the usual types. */
 export function blankWorld(name: string, lang: Lang = 'en'): World {
   return {
@@ -271,7 +285,7 @@ export function blankWorld(name: string, lang: Lang = 'en'): World {
     types: defaultTypes(),
     relationFamilies: defaultFamilies(),
     relationTypes: defaultRelationTypes(),
-    entries: [{ id: 'scratch', typeId: NOTE, texts: newTexts(lang, lang === 'zh' ? '草稿页' : 'Scratch page'), aliases: [] }],
+    entries: [{ id: 'outline', typeId: NOTE, texts: outlineTexts(), aliases: [] }],
     folders: [],
     relations: [],
     storylines: [{ id: 'main', texts: newTexts(lang, lang === 'zh' ? '主线' : 'Main story') }],

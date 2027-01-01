@@ -16,7 +16,7 @@ import { EntryTimeline } from './EntryTimeline'
 import { EntryTree } from './EntryTree'
 import { Feature, openForm } from './Feature'
 import { Name, UnwrittenMark } from './Name'
-import { BodyField, WritingBar } from './Writing'
+import { BodyField, TitleField, WritingBar } from './Writing'
 
 export function EntriesView() {
   const { store, world, place } = useCanon()
@@ -79,7 +79,7 @@ function Note({ entry }: { entry: Entry }) {
   return (
     <article className="note">
       <WritingBar target={{ key: 'entries', id: entry.id }} />
-      <h1 className="title"><Name of={entry} /></h1>
+      <TitleField of={entry} in="entries" className="title" label={t('Page title')} />
       <BodyField key={lang} of={entry} in="entries" selfId={entry.id} label={t('Text of {name}', { name: mainName(entry, lang) })} placeholder={t('Write anything. Type a stored name, such as Ona or 欧娜, and press Tab to link it. Type @ to search every entry, or to create one.')} />
     </article>
   )

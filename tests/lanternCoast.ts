@@ -36,7 +36,7 @@ function relations(rows: [from: string, typeId: string, to: string, more?: Parti
 /** A small world for the tests to work on. It is separate from the sample that people see, so that one can be rewritten freely. */
 export function lanternCoast(): World {
   const entries: Entry[] = [
-    entry('scratch', NOTE, 'Scratch page', [], ''),
+    entry('outline', NOTE, 'Outline', [], ''),
     { ...entry('mara', 'human', 'Mara Venn', ['Mara', '玛拉·文恩', '玛拉'], 'A salvage diver who hears the bell under the reef.'), start: lamps(61), folderId: 'crew' },
     { ...entry('tobin', 'human', 'Tobin Reed', ['Tobin', '托宾·里德', '托宾', ['Pip', 'former']], 'Mara’s oldest friend, now a keeper in the Order.'), start: lamps(60), folderId: 'crew' },
     { ...entry('ilse', 'human', 'Ilse Corrow', ['Ilse', '伊尔莎·科罗', '伊尔莎', ['The Grey Pilot', 'assumed']], 'Smuggler, pilot, and Mara’s unwilling teacher.'), start: lamps(38), folderId: 'crew' },
