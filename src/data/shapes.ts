@@ -282,6 +282,22 @@ function edgeDistance(shape: Shape, p: Point): number {
   return least
 }
 
+/** The centre of an area's largest part, or the best spot inside it when it bends around its own centre. */
+export function centreOf(shape: Shape): Point | null {
+  const main = parts(shape).reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a), [])
+  let [x, y, sum] = [0, 0, 0]
+  for (const ring of main) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const twice = ring[j] * ring[i + 1] - ring[i] * ring[j + 1]
+      x += (ring[j] + ring[i]) * twice
+      y += (ring[j + 1] + ring[i + 1]) * twice
+      sum += twice * 3
+    }
+  }
+  const centre = { x: x / sum, y: y / sum }
+  return sum && holds(main, centre) ? centre : middleOf(main)
+}
+
 /** Where a name fits best: near the middle of the largest part, away from its edges and from what else stands there. */
 export function middleOf(shape: Shape, others: Point[] = []): Point | null {
   if (!shape.length) return null
