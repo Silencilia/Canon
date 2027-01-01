@@ -31,6 +31,7 @@ A character or artifact is either unique or generic, like a foot soldier or an i
 
 ## Writing and linking
 
+- Every world has a page for free writing at the top of its entries. It starts out as **Outline**, 大纲 in Chinese, and its title can be changed like any other. Its name is never offered as a link.
 - The bar above a text makes headings, subheadings, bold, italic, lists and quotations. Hovering over a button shows its keys. Markdown works too while typing: `# `, `- `, `1. `, `> `, `**bold**` and `*italic*`. Texts are stored as the editor's own JSON, not as Markdown.
 - Stored names are offered as they are typed, and Tab links them. `@` searches every entry.
 - To make an entry or event without leaving the text, type `@` and its new name and choose what it is. Or select words that are already there, then right-click them or press Ctrl+K (⌘K on a Mac). Either way the words become a link, and one **Undo** takes back both the entry and the link.
