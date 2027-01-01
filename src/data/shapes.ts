@@ -43,6 +43,8 @@ export const areaOf = (shape: Shape) => Math.abs(shape.reduce((sum, ring) => sum
 export const join = (...shapes: Shape[]): Shape => fromPaths(union(shapes.flatMap(toPaths), RULE))
 export const cut = (from: Shape, ...by: Shape[]): Shape => (from.length && by.some((s) => s.length) ? fromPaths(difference(toPaths(from), by.flatMap(toPaths), RULE)) : from)
 export const overlap = (a: Shape, b: Shape): Shape => (a.length && b.length ? fromPaths(intersect(toPaths(a), toPaths(b), RULE)) : [])
+/** The same area somewhere else. */
+export const shifted = (shape: Shape, by: Point): Shape => shape.map((ring) => ring.map((n, i) => round(n + (i % 2 ? by.y : by.x))))
 export const box = (width: number, height: number): Shape => [[0, 0, width, 0, width, height, 0, height]]
 
 /** What a round brush covers on its way along some points. */

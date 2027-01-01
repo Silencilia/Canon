@@ -725,6 +725,10 @@ fieldset { display: grid; gap: 4px; align-content: start; border: 0; margin: 0; 
 .road-point[data-beside] { opacity: 0.45; }
 .road-point[data-node] { cursor: move !important; }
 .road-point[data-tied] { fill: var(--accent); }
+.moving path { fill: var(--family); fill-opacity: 0.35; fill-rule: evenodd; stroke: var(--accent); stroke-linejoin: round; }
+.moving { pointer-events: none; }
+.actions button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--panel); }
+.atlas-map[data-tool='move'], .atlas-map[data-tool='move'] * { cursor: move; }
 .paint { fill: var(--soil, var(--family)); fill-opacity: 0.6; pointer-events: none; }
 .paint[data-erase] { fill: var(--bg); }
 .brush-ring { fill: none; stroke: var(--ink); pointer-events: none; }

@@ -1,6 +1,6 @@
 import { byDate } from './derive'
 import { NO_ROADS, type RoadNet, type RoadPoint } from './roads'
-import { boundsOf, box, cut, grown, holds, join, outlineOutside, overlap, partAt, pits, rim, round, roundPoint, shared, withoutPits, type Point, type Shape } from './shapes'
+import { boundsOf, box, cut, grown, holds, join, outlineOutside, overlap, partAt, pits, rim, round, roundPoint, shared, shifted, withoutPits, type Point, type Shape } from './shapes'
 import { classOf, type Entry, type World } from './types'
 
 /**
@@ -230,6 +230,44 @@ export function fillRegion(map: WorldMap, id: string, p: Point): WorldMap | null
   const area = partAt(cut(room, ...map.regions.filter((r) => !kin.has(r.id)).map((r) => r.shape)), p)
   if (!area.length) return null
   return parent ? allotted(map, id, parent.id, area) : handedOn(map, claimed(map, id, area), id)
+}
+
+/**
+ * Moves a region with everything in it: the regions inside, the terrain, the places and the
+ * roads. It covers what it comes to lie on. What it leaves behind is ocean, or plain land of
+ * the region around it. That one never changes, so whatever would stick out of it is cut off,
+ * and a place that would end up outside stays where it was.
+ */
+export function moveRegion(map: WorldMap, id: string, distance: Point): WorldMap {
+  const region = regionOf(map, id)
+  const by = roundPoint(distance)
+  if (!region?.shape.length || (!by.x && !by.y)) return map
+  const parent = parentOf(map, id)
+  const fitting = (shape: Shape) => (parent ? overlap(shifted(shape, by), parent.shape) : shifted(shape, by))
+  const old = region.shape
+  const now = fitting(old)
+  if (!now.length) return map
+
+  const inside = new Set(regionsWithin(map, id).map((r) => r.id))
+  const around = new Set(regionsAbove(map, id).map((r) => r.id))
+  const regions = map.regions.map((r) => {
+    if (r.id === id) return { ...r, shape: now }
+    if (around.has(r.id)) return r
+    const shape = inside.has(r.id) ? fitting(r.shape) : cut(r.shape, now)
+    return sameShape(shape, r.shape) ? r : { ...r, shape }
+  })
+
+  const brought = new Map(GROUNDS.map((g) => [g, fitting(overlap(map.ground[g] ?? [], old))]))
+  // Inside another region there is land wherever it was before, also in the hairlines that rounding leaves.
+  const plain = parent ? join(cut(old, now), cut(now, ...brought.values())) : []
+  const next = withGround(map, (g, shape) => join(cut(shape, old, now), brought.get(g)!, g === 'land' ? plain : []))
+
+  const move = <T extends Point>(p: T): T => {
+    if (!holds(old, p)) return p
+    const to = roundPoint({ x: p.x + by.x, y: p.y + by.y })
+    return !parent || holds(now, to) ? { ...p, ...to } : p
+  }
+  return { ...next, regions, places: map.places.map(move), roads: { ...map.roads, nodes: map.roads.nodes.map(move) } }
 }
 
 /** The colour that the fewest regions have, so that neighbours can be told apart. */
